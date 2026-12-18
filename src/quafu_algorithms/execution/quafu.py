@@ -12,7 +12,7 @@ def _sdk():
     except ModuleNotFoundError as error:
         if error.name != "quafu":
             raise
-        raise ImportError("Install quafu-algorithms[baihua] to use QUAFU backends") from error
+        raise ImportError("Install quafu-algorithms[quafu] to use QUAFU backends") from error
     if not callable(getattr(quafu, "submit", None)) or not callable(getattr(quafu, "job", None)):
         raise ImportError("The imported quafu module does not provide the quafu-sdk submit/job API")
     return quafu
