@@ -1,0 +1,156 @@
+"""Check QUBO energy and QAOA modes against fixed reference cases."""
+
+import unittest
+from fractions import Fraction
+from math import pi
+from unittest.mock import patch
+
+import numpy as np
+
+from quafu_algorithms.algorithms.qaoa import qaoa
+from quafu_algorithms.implementations.qiskit.qaoa import energy_vector, ising_terms, lower_tail_mean
+from quafu_algorithms.problems import QUBOProblem
+
+
+class QAOATests(unittest.TestCase):
+    def setUp(self):
+        self.ring = QUBOProblem.from_maxcut(4, [(0, 1, 1), (1, 2, 1), (2, 3, 1), (3, 0, 1)])
+
+    def test_single_edge_has_known_optimal_fixed_angles(self):
+        edge = QUBOProblem.from_maxcut(2, [(0, 1, 1)])
+        result = qaoa(edge, initial=[-pi/4, pi/8], max_rounds=0, shots=32, seed=0)
+        self.assertAlmostEqual(result.value, -1.0)
+        self.assertAlmostEqual(result.probability([1, 0]), 0.5)
+        self.assertEqual(result.best_value, -1.0)
+        self.assertEqual(set(result.counts), {"01", "10"})
+
+    def test_constrained_mixer_preserves_cardinality(self):
+        result = qaoa(self.ring, layers=2, initial=[0.5, 0.4, 0.7, 0.2], max_rounds=0,
+                      cardinality=2, feasible_initial=[1, 1, 0, 0], shots=128, seed=0)
+        self.assertTrue(all(string.count("1") == 2 for string in result.counts))
+        self.assertAlmostEqual(result.feasible_rate, 1)
+        self.assertAlmostEqual(sum(result.probability([int(i) for i in format(state, "04b")])
+                                   for state in range(16) if format(state, "04b").count("1") == 2), 1)
+
+    def test_warm_start_at_zero_cost_preserves_relaxed_distribution(self):
+        edge = QUBOProblem.from_maxcut(2, [(0, 1, 1)])
+        result = qaoa(edge, initial=[0, 0.91], warm_start=[0.75, 0.2], max_rounds=0, shots=64, seed=0)
+        self.assertAlmostEqual(result.probability([1, 0]), 0.6)
+        self.assertAlmostEqual(result.probability([0, 1]), 0.05)
+
+    def test_integer_angle_dtypes_build_the_same_rotations_as_float(self):
+        problem = QUBOProblem(1, linear=(1.,))
+        for value, integer_dtype in ((64, np.int8), (2**62, np.int64)):
+            with self.subTest(integer_dtype=integer_dtype):
+                integer = qaoa(problem, initial=np.array([value, 1], dtype=integer_dtype), max_rounds=0, seed=0)
+                floating = qaoa(problem, initial=(float(value), 1.), max_rounds=0, seed=0)
+                self.assertEqual(integer.circuit, floating.circuit)
+                self.assertEqual(integer.value, floating.value)
+                self.assertEqual(integer.theta, floating.theta)
+
+    def test_extreme_coefficients_use_finite_normalized_phases(self):
+        problem = QUBOProblem(1, linear=(1e308,))
+        result = qaoa(problem, initial=(2., .25), max_rounds=0, seed=0)
+        self.assertEqual(result.circuit.data[1].operation.params, [-4.])
+        self.assertTrue(np.isfinite(result.value))
+        result = qaoa(problem, initial=(1e-308, .25), cost_scale=1e-308, max_rounds=0, seed=0)
+        self.assertEqual(result.circuit.data[1].operation.params, [-1e308])
+        tiny_problem = QUBOProblem(1, linear=(2e-20,))
+        result = qaoa(tiny_problem, initial=(1e307, .25), cost_scale=1e303, max_rounds=0, seed=0)
+        phase = float(-2 * Fraction(1e307) * Fraction(1e-20) / Fraction(1e303))
+        self.assertEqual(result.circuit.data[1].operation.params, [phase])
+        with patch("quafu_algorithms.algorithms.qaoa.run_counts") as run:
+            with self.assertRaisesRegex(ValueError, "normalized QAOA cost phase must be finite"):
+                qaoa(problem, initial=(1e308, .25), backend="Baihua", max_rounds=0)
+            run.assert_not_called()
+
+    def test_cvar_boundary_mass_and_optimizer_budget(self):
+        self.assertAlmostEqual(lower_tail_mean(np.array([-4., -2., 0]), np.array([0.2, 0.5, 0.3]), 0.4), -3)
+        start = qaoa(self.ring, initial=[0.2, 0.4], max_rounds=0, cvar_fraction=0.5, shots=64, seed=0)
+        trained = qaoa(self.ring, initial=start.theta, max_rounds=40, cvar_fraction=0.5, shots=64, seed=0)
+        self.assertLessEqual(trained.cvar, start.cvar)
+        self.assertLessEqual(trained.evaluations, 40)
+
+    def test_smallest_positive_tail_preserves_its_conditional_energy(self):
+        fraction = np.nextafter(0., 1.)
+        value = lower_tail_mean(np.array([.5, 2.]), np.array([.25, .75]), fraction)
+        self.assertEqual(value, .5)
+
+    def test_qubo_and_ising_objectives_agree_up_to_constant(self):
+        problem = QUBOProblem(3, [(0, 1, 3), (2, 1, -7), (2, 2, 1)], [(0, 2)], 5)
+        fields, couplings = ising_terms(problem)
+        spin_costs = []
+        for state in range(8):
+            spins = [1 - 2 * ((state >> q) & 1) for q in range(3)]
+            spin_costs.append(fields @ spins + sum(w * spins[i] * spins[j] for i, j, w in couplings))
+        difference = energy_vector(problem) - spin_costs
+        np.testing.assert_allclose(difference, [difference[0]] * 8)
+
+    def test_sdk_compatible_dense_linear_vector(self):
+        problem = QUBOProblem(2, [(0, 1, 1)], [-4, 2], 1.5)
+        self.assertEqual(problem.energy([1, 0]), -2.5)
+        self.assertEqual(problem.energy([1, 1]), 0.5)
+        self.assertEqual(QUBOProblem.from_maxcut(2, [(1, 1, 2)]).energy([0, 1]), 0)
+        with self.assertRaises(ValueError):
+            QUBOProblem.from_maxcut(2, [(7, 7, float("nan"))])
+
+    def test_state_energy_keeps_small_term_after_cancellation(self):
+        problem = QUBOProblem(2, linear=(1., -1e16), offset=1e16)
+        result = qaoa(problem, initial=(0., 0.), cardinality=2, max_rounds=0, shots=8, seed=0)
+        self.assertEqual(result.counts, {"11": 8})
+        self.assertEqual(result.value, problem.energy((1, 1)))
+        self.assertEqual(result.value, result.cvar)
+        self.assertEqual(result.value, result.best_value)
+
+    def test_state_energy_keeps_small_term_after_nested_cancellation(self):
+        for medium, large in ((1e18, 1e24), (1e100, 1e200)):
+            with self.subTest(large=large):
+                problem = QUBOProblem(4, linear=(medium, 1., -medium, -large), offset=large)
+                energies = energy_vector(problem)
+                for state, energy in enumerate(energies):
+                    bits = tuple(state >> i & 1 for i in range(4))
+                    self.assertEqual(energy, problem.energy(bits))
+                result = qaoa(problem, initial=(0., 0.), cardinality=4, max_rounds=0, shots=8, seed=0)
+                self.assertEqual(result.counts, {"1111": 8})
+                self.assertEqual(result.value, 1.)
+                self.assertEqual(result.value, result.cvar)
+                self.assertEqual(result.value, result.best_value)
+
+    def test_local_mean_keeps_original_offset_and_quadratic_term_after_cancellation(self):
+        problem = QUBOProblem(3, quadratic=((0, 2, 2.),), linear=(1e16, -1e16, 0.), offset=1.)
+        result = qaoa(problem, initial=(0., 0.), max_rounds=0, shots=8, seed=0)
+        # The zero-angle circuit is uniform. The linear terms cancel and the
+        # two selected variables are jointly one with probability 1/4.
+        self.assertEqual(result.value, 1.5)
+        self.assertEqual(result.cvar, result.value)
+
+    def test_cloud_mean_keeps_small_terms_under_uneven_returned_counts(self):
+        problem = QUBOProblem(2, quadratic=((0, 1, 2.),), linear=(1e16, -1e16), offset=1.)
+        counts = {"00": 4, "01": 2, "10": 2, "11": 1}
+        record = {"job_id": "fake", "groups": [{"task_id": "line"}]}
+        with patch("quafu_algorithms.algorithms.qaoa.run_counts", return_value=((counts,), record)):
+            result = qaoa(problem, initial=(0., 0.), backend="Baihua", max_rounds=0, shots=16)
+        self.assertEqual(result.value, 1 + 2 / 9)
+        self.assertEqual(result.cvar, result.value)
+        self.assertEqual(result.counts, counts)
+
+    def test_qubo_combines_duplicate_terms_without_losing_small_residuals(self):
+        problem = QUBOProblem(
+            2,
+            linear=((0, 1e16), (0, 1.), (0, -1e16)),
+            quadratic=((0, 1, 1e16), (1, 0, 2.), (0, 1, -1e16)),
+        )
+        self.assertEqual(problem.linear, ((0, 1.),))
+        self.assertEqual(problem.quadratic, ((0, 1, 2.),))
+        self.assertEqual(problem.energy((1, 1)), 3.)
+
+    def test_fixed_cloud_estimates_use_returned_counts(self):
+        edge = QUBOProblem.from_maxcut(2, [(0, 1, 2)])
+        with patch("quafu_algorithms.algorithms.qaoa.run_counts",
+                   return_value=(({"01": 3, "00": 1},), {"job_id": "fake", "groups": [{"task_id": "line"}]})) as run:
+            result = qaoa(edge, initial=[0, 0], max_rounds=0, shots=20, backend="Baihua")
+        self.assertEqual(result.value, -1.5)
+        self.assertEqual(result.record["task_id"], "line")
+        self.assertEqual(run.call_args.args[0][0].num_clbits, 2)
+        with self.assertRaises(ValueError):
+            result.probability([0, 1])
