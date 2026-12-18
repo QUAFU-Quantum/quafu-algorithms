@@ -31,7 +31,11 @@ source .venv/bin/activate
 
 ## 2. 从固定提交安装
 
-打开 [GitHub 发行说明 v0.1.0.dev7](https://github.com/QUAFU-Quantum/quafu-algorithms/releases/tag/v0.1.0.dev7)，复制完整安装命令，在已激活的虚拟环境中运行。命令中的完整提交 SHA 固定了安装版本。发行说明也提供同一提交的源码链接。
+在已激活的虚拟环境中运行以下命令。完整提交 SHA 固定了安装版本。 [GitHub 发行说明 v0.1.0.dev7](https://github.com/QUAFU-Quantum/quafu-algorithms/releases/tag/v0.1.0.dev7)
+
+```sh
+python -m pip install "quafu-algorithms @ git+https://github.com/QUAFU-Quantum/quafu-algorithms.git@bbcff5b2a0858af5af973ba628dbff46593ec1d8"
+```
 
 ## 3. 验证导入
 
@@ -70,6 +74,21 @@ python kernel_quickstart.py
 
 返回矩阵的一行对应输入样本，两列按顺序对应两个参考样本。第一个参考样本与输入相同，核值为 `1.0`。第二个参考样本的核值约为 `0.3178`。
 
+## 在 QUAFU 真机上运行
+
+按 [README 的可选安装步骤](../README.md#可选安装) 安装 SDK 并完成浏览器授权。将 `backend` 设为算法支持且账号有权使用的设备名。下面复用刚才的待测样本和第二个参考样本，在 Baihua 上请求 1,024 次测量。运行会创建一项真机任务，并等待当次结果。
+
+```python
+from quafu_algorithms import fidelity_kernel
+
+result = fidelity_kernel(
+    [[0.0, 0.0]], [[0.3, 0.6]], backend="Baihua", shots=1024, timeout=180,
+)
+print(result.kernel_matrix)
+```
+
+真机核值等于该线路的全零位串计数除以实收总次数。各算法支持的设备和执行方式见对应函数的源码说明。例如，[VQE](../src/quafu_algorithms/algorithms/vqe.py) 当前在 Baihua 上支持定参评估，须传 `max_rounds=0`。
+
 ## 接下来
 
-通过[算法与示例](../README.md#算法与示例)查看各项算法的输入、返回值和运行示例。各示例共用这里创建的 Python 环境。
+通过[使用示例](../README.md#使用示例)查看首批五项算法的输入、返回值和运行示例。各示例共用这里创建的 Python 环境。
