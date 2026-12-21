@@ -13,6 +13,18 @@ from quafu_algorithms.algorithms.qcbm import QCBMModel, qcbm
 
 
 class QCBMTests(TestCase):
+    def test_invalid_training_and_sampling_options_stop_before_work(self):
+        with patch("quafu_algorithms.algorithms.qcbm.run_counts") as submit:
+            for rounds in (-1, 0, False, 2.5, 3):
+                with self.subTest(rounds=rounds), self.assertRaisesRegex(ValueError, "max_rounds"):
+                    qcbm(QCBMModel((0.1,)), mode="sample", backend="Baihua", max_rounds=rounds)
+            submit.assert_not_called()
+        with patch("quafu_algorithms.algorithms.qcbm.train_born_machine") as fit:
+            for options in ({"shots": -1}, {"shots": 10}, {"timeout": -1}, {"seed": 42}):
+                with self.subTest(options=options), self.assertRaisesRegex(ValueError, "sampling"):
+                    qcbm([0.5, 0.5], mode="train", **options)
+            fit.assert_not_called()
+
     def test_training_and_sampling_reproduce_two_station_example(self):
         target = (0.40, 0.10, 0.15, 0.35)
         fit = qcbm(target, mode="train")

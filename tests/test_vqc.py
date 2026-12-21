@@ -1,8 +1,13 @@
 """Check VQC fitting, held-out prediction and archived count handling offline."""
 
 import json
+import re
+from contextlib import redirect_stdout
 from dataclasses import asdict
+from io import StringIO
+from pathlib import Path
 from random import Random
+from runpy import run_path
 from unittest import TestCase
 from unittest.mock import patch
 
@@ -12,6 +17,36 @@ from quafu_algorithms.algorithms.vqc import VQCModel, vqc
 
 
 class VQCTests(TestCase):
+    def test_multiqubit_parity_tie_and_neighbors(self):
+        model = VQCModel((0.0,) * 10)
+        # A single unbiased bit makes the parity exactly unbiased.
+        data = [0.5] + [0.88] * 9
+        tie = vqc(data, mode="predict", model=model)
+        self.assertEqual((tie.probability, tie.label), (0.5, 1))
+        higher = VQCModel(model.theta, threshold=np.nextafter(0.5, 1.0))
+        self.assertEqual(vqc(data, mode="predict", model=higher).label, 0)
+        for x, expected in ((0.5 - 1e-15, 0), (0.5 + 1e-15, 1)):
+            prediction = vqc([x] + [0.0] * 9, mode="predict", model=model)
+            self.assertEqual(prediction.label, expected)
+
+    def test_public_examples_keep_the_training_threshold_when_rounding(self):
+        directory = Path(__file__).resolve().parents[1] / "examples" / "vqc"
+        markdown = (directory / "page-handoff.md").read_text(encoding="utf-8")
+        source = re.search(r"\x60{3}python\n(.*?)\n\x60{3}", markdown, re.S).group(1)
+
+        def custom_training(data, **options):
+            if options["mode"] == "train":
+                options.update(initial=(-0.1561, 0.2541), steps=0, threshold=0.65)
+            return vqc(data, **options)
+
+        with patch("quafu_algorithms.vqc", side_effect=custom_training), redirect_stdout(StringIO()) as output:
+            namespace = {}
+            exec(compile(source, "page-handoff.md", "exec"), namespace)
+            self.assertEqual(namespace["predicted"].label, 0)
+            with patch("sys.argv", ["run_vqc.py"]):
+                run_path(str(directory / "run_vqc.py"), run_name="__main__")
+            self.assertIn("Ideal prediction: label=0, probability=0.629412", output.getvalue())
+
     def test_archived_case_training_and_prediction(self):
         rng = Random(42)
         features = [(rng.random(), rng.random()) for _ in range(120)]
@@ -22,7 +57,7 @@ class VQCTests(TestCase):
         correct = sum(vqc(x, mode="predict", model=model).label == label for x, label in rows[72:])
         self.assertEqual(correct, 45)
 
-        submission = VQCModel(tuple(round(angle, 3) for angle in model.theta))
+        submission = VQCModel(tuple(round(angle, 3) for angle in model.theta), threshold=model.threshold)
         self.assertEqual(submission.theta, (-0.156, 0.254))
         prediction = vqc((0.80, 0.30), mode="predict", model=submission)
         self.assertAlmostEqual(prediction.probability, 0.629412163545941)

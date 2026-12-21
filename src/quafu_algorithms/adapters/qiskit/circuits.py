@@ -3,12 +3,47 @@
 import re
 
 from qiskit import QuantumCircuit, qasm2, transpile
-from qiskit.circuit import Gate
+from qiskit.circuit import Barrier, Gate
 from qiskit.circuit.library import get_standard_gate_name_mapping
 from qiskit.exceptions import QiskitError
 from qiskit.quantum_info import Operator
 
 from ...execution.protocols import CircuitRequest
+
+
+# Include qelib1 aliases such as c3x as well as Qiskit's native basis names.
+_STANDARD_CLASSES = {gate.name: gate.constructor for gate in qasm2.LEGACY_CUSTOM_INSTRUCTIONS}
+_STANDARD_CLASSES.update({name: gate.base_class for name, gate in get_standard_gate_name_mapping().items()})
+_STANDARD_CLASSES["barrier"] = Barrier
+
+
+def _expand_gate_conflicts(circuit):
+    """Inline custom gates that would be interpreted by name instead of definition."""
+    replacements = {}
+    for index, item in enumerate(circuit.data):
+        operation = item.operation
+        standard = _STANDARD_CLASSES.get(operation.name)
+        if operation.base_class is standard:
+            continue
+        definition = operation.definition
+        if definition is None:
+            if standard is not None:
+                raise ValueError(f"Custom gate {operation.name!r} shadows a standard name without a definition")
+            continue
+        expanded = _expand_gate_conflicts(definition)
+        # Expand parent layers too when a nested definition has changed.
+        if standard is not None or expanded is not definition:
+            replacements[index] = expanded
+
+    if not replacements:
+        return circuit
+    resolved = circuit.copy_empty_like()
+    for index, item in enumerate(circuit.data):
+        if index in replacements:
+            resolved.compose(replacements[index], qubits=item.qubits, clbits=item.clbits, inplace=True)
+        else:
+            resolved.append(item)
+    return resolved
 
 
 def _lower_to_qasm2_basis(circuit):
@@ -21,6 +56,8 @@ def measurement_request(circuit: QuantumCircuit, expected_measurements, *, norma
     Keep an already valid serialization so the platform can compile the original gates.
     """
 
+    # Both the exporter and the fallback transpiler trust standard gate names.
+    circuit = _expand_gate_conflicts(circuit)
     try:
         submitted = qasm2.dumps(circuit)
         if normalize:

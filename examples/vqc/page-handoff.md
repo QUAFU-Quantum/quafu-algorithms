@@ -33,8 +33,8 @@ correct = sum(
 )
 print(f"测试集判对 {correct}/{len(test_rows)}")
 
-# 公开真机实验使用保留三位小数的角度，本地也用这组值计算额外样本。
-model = VQCModel(tuple(round(angle, 3) for angle in fit.model.theta))
+# 复用历史实验的三位小数角度，保留训练时设定的分类阈值。
+model = VQCModel(tuple(round(angle, 3) for angle in fit.model.theta), threshold=fit.model.threshold)
 predicted = vqc((0.80, 0.30), mode="predict", model=model)
 print(f"线路角度：{model.theta}")
 print(f"理想预测：类别 {predicted.label}，概率 {predicted.probability:.6f}")

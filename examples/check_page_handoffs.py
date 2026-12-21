@@ -23,18 +23,27 @@ BLOCK = re.compile(
 )
 
 
-def check_page(path, env):
+def check_page(path, env, *, required="simulator"):
     markdown = path.read_text(encoding="utf-8")
+    # Never execute the documented cloud example as part of offline verification.
+    if path.name == "getting-started.md":
+        markdown, count = re.subn(
+            r"^<!-- cloud-example -->\n```python\n.*?\n```[ \t]*$", "", markdown,
+            flags=re.MULTILINE | re.DOTALL,
+        )
+        if count != 1:
+            raise ValueError("The quickstart must identify its cloud call explicitly")
     blocks = BLOCK.findall(markdown)
     marked = len(re.findall(r"^<!-- page-check:", markdown, re.MULTILINE))
     python_fences = len(re.findall(r"^```python[ \t]*$", markdown, re.MULTILINE))
     if not blocks or not len(blocks) == marked == python_fences:
         raise ValueError(f"{path}: every Python block needs a label and expected output")
-    if not any(block[0] == "simulator" for block in blocks):
-        raise ValueError(f"{path}: a simulator example is required")
+    if not any(block[0] == required for block in blocks):
+        raise ValueError(f"{path}: a {required} example is required")
 
     for number, (mode, assets, code, expected) in enumerate(blocks, 1):
-        label = f"{path.parent.name} / {mode} {number}"
+        section = path.parent.name if path.name == "page-handoff.md" else path.stem
+        label = f"{section} / {mode} {number}"
         with TemporaryDirectory(prefix="quafu-page-") as temp:
             working = Path(temp)
             for relative in assets.split():
@@ -71,8 +80,12 @@ def main():
     print(f"Python {sys.version.split()[0]}, quafu-algorithms {installed}, QUAFU SDK absent", flush=True)
     env = {**os.environ, "OPENBLAS_NUM_THREADS": "1"}
     modes = [mode for case in PAGES for mode in check_page(examples / case / "page-handoff.md", env)]
-    print(f"{len(PAGES)} pages, {len(modes)} blocks ({modes.count('simulator')} simulator, "
-          f"{modes.count('replay')} replay)")
+    for document in ("README.md", "docs/getting-started.md"):
+        check_page(examples.parent / document, env)
+    history = check_page(examples / "first-batch-baihua-public-records.md", env, required="replay")
+    if history != ["replay"] * 5:
+        raise ValueError("Expected five offline Baihua count examples")
+    print(f"{len(PAGES)} pages, {len(modes)} blocks, 2 getting-started examples, {len(history)} replays")
 
 
 if __name__ == "__main__":

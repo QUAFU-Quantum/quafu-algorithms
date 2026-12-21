@@ -5,7 +5,7 @@ the success probability from hits and actual shot totals and can return
 likelihood-ratio intervals. Archived observations enter the same fit.
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence, Set
 from dataclasses import dataclass
 from math import asin, isfinite, sqrt
 from numbers import Integral, Real
@@ -37,6 +37,9 @@ class AmplitudeEstimationResult:
 
 
 def _integers(values, name, minimum):
+    # The three columns are joined by position. Never interpret keys or raw bytes as observations.
+    if isinstance(values, (Mapping, Set, str, bytes, bytearray, memoryview)):
+        raise ValueError(f"{name} must be an ordered sequence of integers")
     try:
         values = tuple(values)
     except TypeError as error:
@@ -188,7 +191,7 @@ def estimate_amplitude(
 ) -> float:
     """Fit the success probability a from measured counts and Grover powers.
 
-    Supply equally sized sequences of nonnegative Grover powers, successful
+    Supply equally sized ordered sequences of nonnegative Grover powers, successful
     hits, and positive actual shots, with one position per group and hits
     bounded by shots. A group at power m has ideal probability
     sin²((2m+1)θ), where a=sin²(θ).
@@ -227,7 +230,8 @@ def amplitude_estimation(
     At each power m, the circuit measures the zero-based objective_qubit
     after Q**m A|0>.
     With powers=None, measure power zero when Q is omitted and use
-    powers (0, 1, 2) when Q is supplied. Explicit nonzero powers require Q.
+    powers (0, 1, 2) when Q is supplied. Give powers in the intended measurement
+    order. Explicit nonzero powers require Q.
     Barriers and bound unitary subcircuit instructions are permitted in both inputs.
 
     Choose the local simulator or a fixed QUAFU target via backend. The shots

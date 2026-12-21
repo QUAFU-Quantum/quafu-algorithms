@@ -6,10 +6,15 @@
 
 四件货物装载方案的固定门槛真机实验。门槛为 −6 千元，优化后的四比特线路做两次 Grover 放大、测量一批。实收 1,024 次，目标位串 `0011` 命中 556 次。按货物 1 至 4 的顺序写为 `1100`，对应装第 1、2 件。命中率为 **54.30%**，约为对全部 16 种位串均匀抽取一次时命中这一个目标的 **8.69 倍**。 [查看真机实验记录 · 2026-12-05](https://quafu.com.cn/public-tasks/p7xp6fqfunxs)
 
+<!-- page-check: replay -->
 ```python
 hits, shots_returned = 556, 1024
 rate = hits / shots_returned
 print(f"命中率 {rate:.2%}，相对均匀抽取 {rate / (1 / 16):.2f} 倍")
+```
+
+```text
+命中率 54.30%，相对均匀抽取 8.69 倍
 ```
 
 ## 2. 量子核方法
@@ -26,6 +31,7 @@ print(f"命中率 {rate:.2%}，相对均匀抽取 {rate / (1 / 16):.2f} 倍")
 
 参考矩阵的对角直接填 1。查询一更像参考一，查询二更像参考二。
 
+<!-- page-check: replay -->
 ```python
 def overlap(count_00, shots_returned):
     return count_00 / shots_returned
@@ -40,10 +46,16 @@ print("参考核矩阵", [[round(value, 4) for value in row] for row in referenc
 print("查询核矩阵", [[round(value, 4) for value in row] for row in query])
 ```
 
+```text
+参考核矩阵 [[1.0, 0.3164], [0.3164, 1.0]]
+查询核矩阵 [[0.7959, 0.1191], [0.2539, 0.7803]]
+```
+
 ## 3. 变分量子分类器 VQC
 
 用定参模型对一件新样本进行分类。将训练好的线路用于新样本 `(0.80, 0.30)`。实收 1,024 次，`0` 有 417 次、`1` 有 607 次。这个样本的分类分数为 **59.28%**，达到 0.5 阈值，判为类别 1。本地测试集的 **45/48** 是另一项验证结果。 [查看真机实验记录 · 2026-12-03](https://quafu.com.cn/public-tasks/qac5tn3jwudz)
 
+<!-- page-check: replay -->
 ```python
 counts = {"0": 417, "1": 607}
 score = counts["1"] / sum(counts.values())
@@ -51,10 +63,15 @@ threshold = 0.5
 print(f"分类分数 {score:.2%}，预测类别 {int(score >= threshold)}")
 ```
 
+```text
+分类分数 59.28%，预测类别 1
+```
+
 ## 4. 量子线路玻恩机 QCBM
 
 两站降雨算例的真机采样，左位代表 A 站、右位代表 B 站。四类结果按 `00, 01, 10, 11` 对应 409、98、191、326 次，共实收 1,024 次。两站同雨 **326/1,024≈31.84%**，相对同一组线路角度的理想分布，TVD 为 **0.0365**。独立同雨基准 **22.5%** 是把合成训练记录中两站的下雨比例 50% 和 45% 相乘所得。 [查看真机实验记录 · 2026-12-03](https://quafu.com.cn/public-tasks/aav6hxrm98bp)
 
+<!-- page-check: replay -->
 ```python
 counts = (409, 98, 191, 326)  # 00, 01, 10, 11
 ideal = (0.40000001805185603, 0.09999999603179265,
@@ -65,6 +82,10 @@ tvd = 0.5 * sum(
     for count, probability in zip(counts, ideal)
 )
 print(f"同雨 {counts[3]}/{shots_returned} = {counts[3] / shots_returned:.2%}，TVD = {tvd:.4f}")
+```
+
+```text
+同雨 326/1024 = 31.84%，TVD = 0.0365
 ```
 
 ## 5. 最大似然振幅估计
@@ -79,6 +100,7 @@ print(f"同雨 {counts[3]}/{shots_returned} = {counts[3] / shots_returned:.2%}�
 
 按理想 Grover 测量模型联合拟合，原始标志位取 1 的概率为 **0.49897**。该概率在收益编码范围内，换算后的未折现到期收益一阶估计为 **0.4511**。八格点离散模型参考值为 **0.1623**，两者相差 **0.2888**。下面的本地复算使用安装后的 `quafu-algorithms`。参见[安装说明](../README.md)。
 
+<!-- page-check: replay -->
 ```python
 from math import pi, sin
 
@@ -97,4 +119,9 @@ if lower <= probability <= upper:
     print(f"未折现到期收益的一阶估计 {payoff:.4f}")
 else:
     print(f"概率超出编码范围 [{lower:.5f}, {upper:.5f}]，跳过收益换算")
+```
+
+```text
+拟合概率 0.49897
+未折现到期收益的一阶估计 0.4511
 ```

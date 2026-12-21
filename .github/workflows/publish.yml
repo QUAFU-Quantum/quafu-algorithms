@@ -36,8 +36,8 @@ jobs:
           project = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))["project"]
           version = Version(project["version"])
           tag = os.environ["RELEASE_TAG"]
-          if version < Version("0.1.0.dev8"):
-              raise SystemExit(f"The release workflow starts at 0.1.0.dev8, got {version}.")
+          if version < Version("0.1.0"):
+              raise SystemExit(f"The release workflow starts at 0.1.0, got {version}.")
           if tag != f"v{version}" or os.environ["GITHUB_REF"] != f"refs/tags/{tag}":
               raise SystemExit(f"Release tag {tag!r} must match package version v{version} and the tagged ref.")
           PY

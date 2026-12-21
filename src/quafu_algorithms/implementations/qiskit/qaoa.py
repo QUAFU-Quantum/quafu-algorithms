@@ -27,6 +27,18 @@ def ising_terms(problem):
     return np.array([_sum_weights(terms) for terms in field_terms]), couplings
 
 
+def validate_cloud_energies(problem):
+    """Catch provable energy overflows without enumerating an exponential state space."""
+    if problem.quadratic:
+        # Check an attainable energy, since a sum of coefficient magnitudes
+        # could reject a valid model whose linear and quadratic terms cancel.
+        problem.energy((1,) * problem.num_variables)
+    else:
+        # For a linear objective the sign of each coefficient gives both extrema.
+        for positive in (True, False):
+            _sum_weights([problem.offset] + [w for _, w in problem.linear if (w > 0) == positive])
+
+
 def energy_vector(problem):
     """Return the original QUBO energy at each computational-basis index."""
 

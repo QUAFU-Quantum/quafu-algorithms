@@ -16,7 +16,7 @@ import numpy as np
 from qiskit import QuantumCircuit
 
 from ..execution.backends import run_counts
-from ..implementations.qiskit.vqc import classifier_circuit, positive_probability, train_classifier
+from ..implementations.qiskit.vqc import classifier_circuit, parity_probability, positive_probability, train_classifier
 
 
 def _angles(values):
@@ -154,8 +154,11 @@ def vqc(
     if backend == "simulator" and shots is None:
         circuit = classifier_circuit(features, model.theta)
         probability = positive_probability(circuit)
-        # State-vector roundoff can put a theoretical tie just below the threshold.
-        if abs(probability - model.threshold) <= 4 * ulp(model.threshold):
+        # Accumulated statevector error grows with circuit width. Near a fair
+        # split, recompute the parity instead of snapping to a nearby threshold.
+        if abs(probability - 0.5) <= 8 * model.n_features * ulp(1.0):
+            probability = parity_probability(features, model.theta)
+        elif abs(probability - model.threshold) <= 4 * ulp(model.threshold):
             probability = model.threshold
         return VQCPredictionResult(probability, int(probability >= model.threshold), circuit)
 

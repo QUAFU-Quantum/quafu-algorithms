@@ -13,9 +13,12 @@ import numpy as np
 from qiskit import QuantumCircuit
 from scipy.optimize import minimize
 
+from ..exceptions import AlgorithmExecutionError
 from ..execution.backends import run_counts, validate_backend
 from ..execution.local import exact_probabilities
-from ..implementations.qiskit.qaoa import circuit_for_angles, energy_vector, ising_terms, lower_tail_mean, mean_energy
+from ..implementations.qiskit.qaoa import (
+    circuit_for_angles, energy_vector, ising_terms, lower_tail_mean, mean_energy, validate_cloud_energies,
+)
 from ..problems import QUBOProblem
 
 
@@ -111,9 +114,12 @@ def qaoa(
     mixer. Probabilities are clipped to [0.05, 0.95] before preparation.
     cvar_fraction sets the low-energy mass included in the objective.
 
-    value and cvar come from the ideal distribution in local mode and
-    from returned counts in cloud mode. In both modes the best solution and
-    feasible_rate describe finite samples. seed controls the local sampler.
+    Local value and cvar use ideal probabilities. With the XY mixer only
+    strings with k ones have nonzero ideal probability. Cloud estimates use
+    every returned shot, including infeasible outcomes. In both modes the
+    best solution and feasible_rate describe finite samples. seed controls
+    the local sampler. A cloud scoring error retains the job ID and the
+    available measurements in AlgorithmExecutionError.
     """
     validate_backend(backend)
     problem = _qubo_problem(problem)
@@ -161,6 +167,8 @@ def qaoa(
             (relaxed < 0) | (relaxed > 1)
         ):
             raise ValueError("warm_start must give one probability in [0, 1] per variable")
+        # Promote before clipping and taking roots, including for float16 inputs.
+        relaxed = relaxed.astype(float, copy=False)
         warm_angles = 2 * np.arcsin(np.sqrt(np.clip(relaxed, 0.05, 0.95)))
 
     fields, couplings = ising_terms(problem)
@@ -184,16 +192,28 @@ def qaoa(
     if backend == "simulator":
         energies = energy_vector(problem)
         order = None if fraction == 1 else np.argsort(energies, kind="stable")
+        infeasible = None
+        if cardinality is not None:
+            infeasible = np.bitwise_count(np.arange(energies.size, dtype=np.uint32)) != cardinality
+
+        def distribution(state):
+            prob = exact_probabilities(state)
+            if infeasible is not None:
+                # An ideal XY mixer conserves Hamming weight. Tiny numerical leakage
+                # could otherwise account for the entire low-energy CVaR tail.
+                prob[infeasible] = 0.0
+                prob /= prob.sum()
+            return prob
 
         def score(prob):
             return mean_energy(problem, energies, prob) if order is None else lower_tail_mean(energies, prob, fraction, order)
 
         if max_rounds:
-            trained = minimize(lambda values: score(exact_probabilities(circuit_at(values))), angles, method="COBYLA",
+            trained = minimize(lambda values: score(distribution(circuit_at(values))), angles, method="COBYLA",
                                options={"maxiter": int(max_rounds), "tol": 1e-8})
             angles, evaluations, converged = trained.x, int(trained.nfev), bool(trained.success)
         circuit = circuit_at(angles)
-        probabilities = exact_probabilities(circuit)
+        probabilities = distribution(circuit)
         # Report exact local expectations and draw a separate finite sample for candidate solutions.
         mean = mean_energy(problem, energies, probabilities)
         tail = mean if order is None else score(probabilities)
@@ -201,12 +221,18 @@ def qaoa(
         counts = {format(int(index), f"0{width}b"): int(draws[index]) for index in np.flatnonzero(draws)}
         record = None
     else:
+        validate_cloud_energies(problem)
         circuit = circuit_at(angles)
         measured = circuit.copy()
         measured.measure_all()
         (counts,), record = run_counts([measured], backend=backend, shots=shots, timeout=timeout, task_name="QAOA")
         record["task_id"] = record["groups"][0]["task_id"]
-    sampled_mean, sampled_tail, best, value, feasible_rate = _count_metrics(problem, counts, fraction, cardinality)
+    try:
+        sampled_mean, sampled_tail, best, value, feasible_rate = _count_metrics(problem, counts, fraction, cardinality)
+    except (ArithmeticError, ValueError) as error:
+        if record is None:
+            raise
+        raise AlgorithmExecutionError(f"Could not score QAOA measurements: {error}", record) from error
     if backend != "simulator":
         mean, tail = sampled_mean, sampled_tail
     return QAOAResult(tuple(map(float, angles)), mean, tail, counts, best, value, feasible_rate, circuit,

@@ -5,7 +5,7 @@ readout probability, and fits the angles by full-batch gradient descent.
 The public wrapper handles device sampling and assigns labels.
 """
 
-from math import pi
+from math import cos, pi, prod, sin
 
 import numpy as np
 from qiskit import ClassicalRegister, QuantumCircuit
@@ -36,6 +36,18 @@ def positive_probability(circuit):
     probabilities = exact_probabilities(circuit)
     # The most significant basis bit represents the last qubit.
     return float(np.clip(probabilities[len(probabilities) // 2 :].sum(), 0, 1))
+
+
+def parity_probability(features, theta):
+    """Recheck near-half probabilities independently of statevector summation."""
+    # The CNOT chain measures parity of independent RY bits, so its Z expectation
+    # is the product of the individual biases. Center at x=1/2 for an exact tie
+    # when an unbiased feature has zero model rotation.
+    def bias(feature, angle):
+        centered = pi * (0.5 - feature)
+        return sin(centered) * cos(angle) - cos(centered) * sin(angle)
+
+    return (1.0 - prod(bias(x, angle) for x, angle in zip(features, theta))) / 2
 
 
 def train_classifier(rows, initial, *, steps, rate):

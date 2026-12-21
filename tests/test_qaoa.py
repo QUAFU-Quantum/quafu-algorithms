@@ -8,6 +8,7 @@ from unittest.mock import patch
 import numpy as np
 
 from quafu_algorithms.algorithms.qaoa import qaoa
+from quafu_algorithms.exceptions import AlgorithmExecutionError
 from quafu_algorithms.implementations.qiskit.qaoa import energy_vector, ising_terms, lower_tail_mean
 from quafu_algorithms.problems import QUBOProblem
 
@@ -37,6 +38,56 @@ class QAOATests(unittest.TestCase):
         result = qaoa(edge, initial=[0, 0.91], warm_start=[0.75, 0.2], max_rounds=0, shots=64, seed=0)
         self.assertAlmostEqual(result.probability([1, 0]), 0.6)
         self.assertAlmostEqual(result.probability([0, 1]), 0.05)
+
+    def test_low_precision_warm_starts_use_double_precision_rotations(self):
+        for dtype in (np.float16, np.float32):
+            with self.subTest(dtype=dtype):
+                relaxed = np.array([0.35], dtype=dtype)
+                result = qaoa(QUBOProblem(1, linear=(1,)), warm_start=relaxed, initial=(0, 0.3),
+                              max_rounds=0, seed=4)
+                self.assertAlmostEqual(result.value, float(relaxed[0]), places=13)
+
+    def test_tiny_cvar_tail_cannot_select_infeasible_xy_roundoff(self):
+        problem = QUBOProblem(3, linear=(1, 2, 3))
+        for rounds in (0, 10):
+            with self.subTest(rounds=rounds):
+                result = qaoa(problem, layers=2, initial=(1, 0.73, 0.53, 0.44), max_rounds=rounds,
+                              cardinality=2, cvar_fraction=1e-50, seed=0)
+                self.assertEqual(result.cvar, 3)
+                self.assertEqual(result.probability((0, 0, 0)), 0)
+                feasible = [(1, 1, 0), (1, 0, 1), (0, 1, 1)]
+                self.assertAlmostEqual(sum(result.probability(bits) for bits in feasible), 1)
+
+    def test_cloud_cvar_keeps_infeasible_measurements(self):
+        counts = {"000": 2, "011": 6}
+        record = {"job_id": "fake", "groups": [{"task_id": "line", "counts": counts}]}
+        with patch("quafu_algorithms.algorithms.qaoa.run_counts", return_value=((counts,), record)):
+            result = qaoa(QUBOProblem(3, linear=(1, 2, 3)), cardinality=2, initial=(0, 0),
+                          max_rounds=0, backend="Baihua", cvar_fraction=0.2, shots=8)
+        self.assertEqual((result.value, result.cvar, result.feasible_rate), (2.25, 0, 0.75))
+        self.assertEqual(result.counts, counts)
+        self.assertEqual(result.best_value, 3)
+
+    def test_cloud_rejects_unrepresentable_energies_before_submission(self):
+        for terms in [(1e308, 1e308), (1e308, -1e308, -1e308)]:
+            with self.subTest(terms=terms), patch("quafu_algorithms.algorithms.qaoa.run_counts") as run:
+                with self.assertRaisesRegex(ValueError, "finite float range"):
+                    qaoa(QUBOProblem(len(terms), linear=terms), initial=(0.4, 0.2),
+                         max_rounds=0, backend="Baihua")
+                run.assert_not_called()
+
+    def test_cloud_scoring_overflow_keeps_receipt_and_cause(self):
+        # All terms cancel down to 1e308 at 1111, but 0111 activates both positive terms.
+        problem = QUBOProblem(4, quadratic=((0, 1, 1e308), (1, 2, 1e308), (0, 3, -1e308)))
+        counts = {"0111": 8}
+        record = {"job_id": "fake", "groups": [{"task_id": "line", "counts": counts}]}
+        with patch("quafu_algorithms.algorithms.qaoa.run_counts", return_value=((counts,), record)) as run:
+            with self.assertRaisesRegex(AlgorithmExecutionError, "finite float range") as failed:
+                qaoa(problem, initial=(0.4, 0.2), max_rounds=0, backend="Baihua", shots=8)
+            run.assert_called_once()
+        self.assertEqual(failed.exception.job_id, "fake")
+        self.assertIs(failed.exception.record, record)
+        self.assertIsInstance(failed.exception.__cause__, ValueError)
 
     def test_integer_angle_dtypes_build_the_same_rotations_as_float(self):
         problem = QUBOProblem(1, linear=(1.,))

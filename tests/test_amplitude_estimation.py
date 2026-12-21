@@ -28,6 +28,24 @@ class OptionPayoffExampleTests(unittest.TestCase):
 
 
 class AmplitudeEstimationTests(unittest.TestCase):
+    def test_fit_requires_ordered_observations(self):
+        # At a=1/4 the power-1 experiment succeeds with certainty.
+        self.assertAlmostEqual(estimate_amplitude(iter([1, 0]), [100, 25], [100, 100]), 0.25)
+        for column in ("powers", "hits", "shots"):
+            for bad in ({1, 0}, {0: 1, 1: 0}, frozenset((0, 1)), bytes([1, 0]), bytearray([1, 0])):
+                kwargs = dict(powers=[1, 0], hits=[100, 25], shots=[100, 100])
+                kwargs[column] = bad
+                with self.subTest(column=column, bad=bad), self.assertRaisesRegex(ValueError, column):
+                    estimate_amplitude(**kwargs)
+
+    def test_reject_unordered_powers_before_submission(self):
+        circuit = QuantumCircuit(1)
+        with patch("quafu_algorithms.algorithms.amplitude_estimation.run_counts") as submit:
+            for powers in ({0, 1}, {0: 1, 1: 0}, bytes([1, 0])):
+                with self.subTest(powers=powers), self.assertRaisesRegex(ValueError, "powers"):
+                    amplitude_estimation(circuit, circuit, objective_qubit=0, powers=powers, backend="Baihua")
+            submit.assert_not_called()
+
     def test_direct_measurement_fit_and_exact_endpoints(self):
         self.assertEqual(estimate_amplitude([0, 0], [3, 9], [10, 10]), 0.6)
         self.assertEqual(estimate_amplitude([0, 1], [0, 0], [10, 10]), 0.0)

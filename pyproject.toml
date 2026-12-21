@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "quafu-algorithms"
-version = "0.1.0.dev8"
+version = "0.1.0"
 description = "Quantum algorithms for local simulation and QUAFU evaluation"
 readme = "README.md"
 requires-python = ">=3.9,<3.14"
@@ -23,8 +23,9 @@ dependencies = [
 quafu = ["quafu-sdk>=0.3.0,<0.4"]
 
 [project.urls]
-Documentation = "https://github.com/QUAFU-Quantum/quafu-algorithms/blob/main/docs/getting-started.md"
-"Source Code" = "https://github.com/QUAFU-Quantum/quafu-algorithms"
+Documentation = "https://github.com/QUAFU-Quantum/quafu-algorithms/blob/v0.1.0/docs/getting-started.md"
+"API Reference" = "https://github.com/QUAFU-Quantum/quafu-algorithms/blob/v0.1.0/docs/algorithms.md"
+"Source Code" = "https://github.com/QUAFU-Quantum/quafu-algorithms/tree/v0.1.0"
 "Issue Tracker" = "https://github.com/QUAFU-Quantum/quafu-algorithms/issues"
 "Release Notes" = "https://github.com/QUAFU-Quantum/quafu-algorithms/releases"
 

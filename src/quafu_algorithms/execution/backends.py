@@ -12,6 +12,9 @@ from .sampler import sample_quafu
 
 
 def validate_backend(backend):
+    # QRNG consumes replay counts locally before this shared execution path.
+    if isinstance(backend, str) and backend.casefold() == "replay":
+        raise ValueError("Replay is not a QUAFU target. Use qrng with counts or a dedicated offline estimator")
     # The SDK trims target names. Reject altered names before the SDK can submit them.
     if (not isinstance(backend, str) or not backend or backend != backend.strip()
             or backend in {"all-race", "all-redispatch"}):
