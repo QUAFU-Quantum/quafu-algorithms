@@ -7,7 +7,7 @@ likelihood-ratio intervals. Archived observations enter the same fit.
 
 from collections.abc import Mapping, Sequence, Set
 from dataclasses import dataclass
-from math import asin, isfinite, sqrt
+from math import asin, sqrt
 from numbers import Integral, Real
 from typing import Optional
 
@@ -17,6 +17,7 @@ from scipy.optimize import brentq, minimize_scalar
 from scipy.special import xlogy
 from scipy.stats import chi2
 
+from ..exceptions import AlgorithmExecutionError
 from ..execution.backends import run_counts
 from ..implementations.qiskit.amplitude_estimation import amplification_circuits
 
@@ -241,7 +242,9 @@ def amplitude_estimation(
     replay of archived hits and counts.
 
     The result contains the fitted probability, powers, hits, actual shots,
-    and the cloud record when available. A confidence_level in (0, 1)
+    and the cloud record when available. If fitting fails after a cloud job
+    returns, AlgorithmExecutionError retains its job_id and record.
+    A confidence_level strictly between 0 and 1 after float conversion
     adds approximate likelihood-ratio intervals using a chi-square cutoff
     with one degree of freedom. The intervals can be disjoint. The binomial
     model assumes ideal Grover probabilities and coverage is asymptotic.
@@ -256,11 +259,15 @@ def amplitude_estimation(
     if grover_operator is None and any(powers):
         raise ValueError("grover_operator is required for nonzero powers")
     grid_size = _validate_grid(grid_size, powers)
-    if confidence_level is not None and (
-        isinstance(confidence_level, (bool, np.bool_)) or not isinstance(confidence_level, Real)
-        or not isfinite(confidence_level) or not 0 < confidence_level < 1
-    ):
-        raise ValueError("confidence_level must be None or a real number strictly between 0 and 1")
+    if confidence_level is not None:
+        # SciPy needs a floating-point quantile. Check again after conversion:
+        # a rational strictly inside the interval can round to either endpoint.
+        if (isinstance(confidence_level, (bool, np.bool_)) or not isinstance(confidence_level, Real)
+                or not 0 < confidence_level < 1):
+            raise ValueError("confidence_level must be None or a real number strictly between 0 and 1")
+        confidence_level = float(confidence_level)
+        if not 0 < confidence_level < 1:
+            raise ValueError("confidence_level must remain strictly between 0 and 1 as a float")
     circuits = amplification_circuits(state_preparation, grover_operator, objective_qubit, powers)
     counts, record = run_counts(
         circuits, backend=backend, shots=shots, seed=seed, timeout=timeout,
@@ -269,8 +276,13 @@ def amplitude_estimation(
     # Each binomial observation uses the shots actually returned for its power.
     hits = tuple(sample.get("1", 0) for sample in counts)
     totals = tuple(sum(sample.values()) for sample in counts)
-    amplitude, intervals, fitted_score = _fit(powers, hits, totals, grid_size, confidence_level)
+    try:
+        amplitude, intervals, fitted_score = _fit(powers, hits, totals, grid_size, confidence_level)
+        deviance = _binomial_deviance(hits, totals, fitted_score)
+    except (ArithmeticError, RuntimeError, TypeError, ValueError) as error:
+        if record is None:
+            raise
+        raise AlgorithmExecutionError(f"Could not fit amplitude measurements: {error}", record) from error
     return AmplitudeEstimationResult(
-        amplitude, powers, hits, totals, backend, record, confidence_level,
-        intervals, _binomial_deviance(hits, totals, fitted_score),
+        amplitude, powers, hits, totals, backend, record, confidence_level, intervals, deviance,
     )

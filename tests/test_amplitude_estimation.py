@@ -1,6 +1,7 @@
 """Check amplitude fits, flag measurement, confidence intervals, and offline count fixtures."""
 
 import unittest
+from fractions import Fraction
 from math import asin, exp, sqrt
 from pathlib import Path
 from runpy import run_path
@@ -9,6 +10,7 @@ from unittest.mock import patch
 from qiskit import QuantumCircuit
 from scipy.stats import chi2
 
+from quafu_algorithms import AlgorithmExecutionError
 from quafu_algorithms.algorithms.amplitude_estimation import amplitude_estimation, estimate_amplitude
 
 
@@ -131,6 +133,45 @@ class AmplitudeEstimationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "grover_operator"):
                 amplitude_estimation(QuantumCircuit(1), composite, objective_qubit=0)
         run.assert_not_called()
+
+    def test_fractional_confidence_matches_float_with_returned_counts(self):
+        record = {"job_id": "offline-confidence"}
+        with patch("quafu_algorithms.algorithms.amplitude_estimation.run_counts",
+                   return_value=(({"0": 30, "1": 10},), record)):
+            outputs = [
+                amplitude_estimation(QuantumCircuit(1), objective_qubit=0, backend="Baihua",
+                                     confidence_level=level)
+                for level in (0.95, Fraction(19, 20))
+            ]
+        self.assertEqual(outputs[0].confidence_intervals, outputs[1].confidence_intervals)
+        self.assertIsInstance(outputs[1].confidence_level, float)
+        self.assertEqual(outputs[1].shots, (40,))
+        self.assertIs(outputs[1].record, record)
+
+    def test_confidence_rounding_to_endpoint_rejected_before_submission(self):
+        with patch("quafu_algorithms.algorithms.amplitude_estimation.run_counts") as run:
+            for level in (Fraction(1, 10**400), 1 - Fraction(1, 10**40), 10**400):
+                with self.subTest(level=level), self.assertRaisesRegex(ValueError, "confidence_level"):
+                    amplitude_estimation(QuantumCircuit(1), objective_qubit=0, backend="Baihua",
+                                         confidence_level=level)
+        run.assert_not_called()
+
+    def test_fit_failure_preserves_cloud_receipt_and_original_cause(self):
+        record = {"job_id": "offline-fit", "groups": [{"counts": {"0": 40}}]}
+        counts = (record["groups"][0]["counts"],)
+        failure = RuntimeError("optimizer stopped")
+        with patch("quafu_algorithms.algorithms.amplitude_estimation.run_counts",
+                   return_value=(counts, record)), \
+                patch("quafu_algorithms.algorithms.amplitude_estimation._fit", side_effect=failure):
+            with self.assertRaises(AlgorithmExecutionError) as caught:
+                amplitude_estimation(QuantumCircuit(1), objective_qubit=0, backend="Baihua")
+            self.assertEqual(caught.exception.job_id, record["job_id"])
+            self.assertIs(caught.exception.record, record)
+            self.assertIs(caught.exception.__cause__, failure)
+
+        with patch("quafu_algorithms.algorithms.amplitude_estimation._fit", side_effect=failure):
+            with self.assertRaisesRegex(RuntimeError, "optimizer stopped"):
+                amplitude_estimation(QuantumCircuit(1), objective_qubit=0)
 
     def test_profile_confidence_can_include_the_parameter_boundary(self):
         prepare = QuantumCircuit(1)

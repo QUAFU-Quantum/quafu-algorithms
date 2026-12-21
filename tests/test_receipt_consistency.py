@@ -68,11 +68,40 @@ class ReceiptConsistencyTests(unittest.TestCase):
             with self.assertRaisesRegex(AlgorithmExecutionError, "final layout"):
                 qrng(2, backend="Baihua", shots=16)
 
+    def test_missing_physical_qubit_does_not_hide_conflicts(self):
+        def routed(*args):
+            results = _receipts(*args)
+            receipt = results[0]
+            # Only c[1] carries a physical index. Both other sources describe c[0].
+            receipt.measurements[1]["physical_qubit"] = 6
+            circuit = receipt.raw["circuit"]
+            circuit["layout"] = {"final": final}
+            circuit["executed"] = {"text": "OPENQASM 2.0; qreg q[8]; creg c[2]; "
+                                   + first_readout + " measure q[6] -> c[1];"}
+            return results
+
+        with patch("quafu_algorithms.execution.quafu._sdk", return_value=_sdk(routed)):
+            final, first_readout = [5, 6], "measure q[5] -> c[0];"
+            self.assertEqual(qrng(2, backend="Baihua", shots=16).shots, 12)
+            for final, first_readout in [
+                ([5, 6], "measure q[7] -> c[0];"),
+                ([6, 6], "measure q[6] -> c[0];"),
+                (["bad", 6], "measure q[5] -> c[0];"),
+                ([-1, 6], "measure q[5] -> c[0];"),
+                ([5, 6], ""),
+            ]:
+                with self.subTest(final=final, readout=first_readout), \
+                        self.assertRaises(AlgorithmExecutionError) as failed:
+                    qrng(2, backend="Baihua", shots=16)
+                self.assertTrue(failed.exception.job_id)
+                self.assertEqual(failed.exception.record["groups"][0]["shots_returned"], 12)
+
     @unittest.skipUnless(find_spec("quafu"), "requires quafu-sdk")
     def test_sdk_rejects_conflicting_metadata_even_if_derived_backend_matches(self):
         from quafu import client as client_module
 
-        for key in ("job", "kind", "target", "shots_returned", "physical_qubit", "matching", "legacy", "assumed"):
+        for key in ("job", "kind", "target", "shots_returned", "physical_qubit", "matching",
+                    "legacy", "assumed", "final layout"):
             transport = OfflineTransport("Baihua")
             original = transport.task_result
 
@@ -92,7 +121,10 @@ class ReceiptConsistencyTests(unittest.TestCase):
                         'OPENQASM 2.0; include "qelib1.inc"; qreg q[8]; creg c[1];\n'
                         '// measure q[7] -> c[0];\nmeasure q[5] -> c[0];'
                     )}
-                    if key == "legacy":
+                    if key == "final layout":
+                        circuit["measurements"][0].pop("physical_qubit")
+                        circuit["layout"] = {"final": [7, 6]}
+                    elif key == "legacy":
                         circuit["measurements"][0].pop("physical_qubit")
                         raw["job"].pop("job_id")
                     elif key == "assumed":

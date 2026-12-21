@@ -3,7 +3,7 @@
 import re
 
 from qiskit import QuantumCircuit, qasm2, transpile
-from qiskit.circuit import Barrier, Gate
+from qiskit.circuit import Barrier, Gate, library
 from qiskit.circuit.library import get_standard_gate_name_mapping
 from qiskit.exceptions import QiskitError
 from qiskit.quantum_info import Operator
@@ -16,20 +16,71 @@ _STANDARD_CLASSES = {gate.name: gate.constructor for gate in qasm2.LEGACY_CUSTOM
 _STANDARD_CLASSES.update({name: gate.base_class for name, gate in get_standard_gate_name_mapping().items()})
 _STANDARD_CLASSES["barrier"] = Barrier
 
+# These Qiskit gates already have exact decompositions, including at large widths.
+_EXACT_MATRIX_GATES = {
+    library.HamiltonianGate, library.PauliGate, library.QFTGate, library.UnitaryGate,
+    getattr(library, "PauliProductRotationGate", None),
+}
+_MAX_MATRIX_QUBITS = 4
+
+
+def _matrix_replacement(operation):
+    """Use the simulator's matrix if the exported definition would change it."""
+    matrix_method = getattr(operation, "to_matrix", None)
+    if matrix_method is None or type(operation) in _EXACT_MATRIX_GATES:
+        return None
+    # The default Gate.to_matrix only delegates to __array__. Pure composites
+    # can be checked recursively without allocating a 4**width matrix.
+    if getattr(matrix_method, "__func__", None) is Gate.to_matrix and not hasattr(operation, "__array__"):
+        return None
+    if operation.num_qubits > _MAX_MATRIX_QUBITS:
+        raise ValueError(
+            f"Cannot verify gate {operation.name!r} for OpenQASM 2 beyond {_MAX_MATRIX_QUBITS} qubits"
+        )
+
+    try:
+        matrix = matrix_method()
+    except QiskitError:
+        # Statevector also falls back to the definition in this case.
+        return None
+    if matrix is None:
+        return None
+    expected = Operator(matrix)
+    if expected.num_qubits != operation.num_qubits:
+        raise ValueError(f"Matrix dimensions do not match gate {operation.name!r}")
+    definition = operation.definition
+    if definition is not None and definition.num_qubits == operation.num_qubits:
+        if expected.equiv(Operator(definition), rtol=0, atol=1e-12):
+            return None
+
+    # PauliEvolutionGate, for example, can have an approximate product-formula
+    # definition. Use UnitaryGate's checked synthesis for this gate alone.
+    try:
+        lowered = _lower_to_qasm2_basis(library.UnitaryGate(matrix).definition)
+        exported = Operator(qasm2.loads(qasm2.dumps(lowered)))
+    except (QiskitError, ValueError) as error:
+        raise ValueError(f"Cannot export gate {operation.name!r} to OpenQASM 2") from error
+    if not expected.equiv(exported, rtol=0, atol=1e-10):
+        raise ValueError(f"OpenQASM 2 decomposition changed the matrix of gate {operation.name!r}")
+    return lowered
+
 
 def _expand_gate_conflicts(circuit):
-    """Inline custom gates that would be interpreted by name instead of definition."""
+    """Inline gates whose name or definition would change their semantics."""
     replacements = {}
     for index, item in enumerate(circuit.data):
         operation = item.operation
         standard = _STANDARD_CLASSES.get(operation.name)
-        if operation.base_class is standard:
+        # PermutationGate has no definition, but Qiskit can synthesize it directly.
+        if operation.base_class is standard or type(operation) is library.PermutationGate:
+            continue
+        replacement = _matrix_replacement(operation)
+        if replacement is not None:
+            replacements[index] = replacement
             continue
         definition = operation.definition
         if definition is None:
-            if standard is not None:
-                raise ValueError(f"Custom gate {operation.name!r} shadows a standard name without a definition")
-            continue
+            raise ValueError(f"Custom gate {operation.name!r} has no usable matrix or definition")
         expanded = _expand_gate_conflicts(definition)
         # Expand parent layers too when a nested definition has changed.
         if standard is not None or expanded is not definition:
@@ -68,6 +119,8 @@ def measurement_request(circuit: QuantumCircuit, expected_measurements, *, norma
         # Bound composite instructions can use gates outside qelib1.
         submitted = qasm2.dumps(_lower_to_qasm2_basis(circuit))
         qasm2.loads(submitted)
+    if re.search(r"(?m)^\s*opaque\s", submitted):
+        raise ValueError("Cannot submit OpenQASM 2 with an opaque gate")
     return CircuitRequest(submitted, circuit.name, circuit.num_clbits, expected_measurements)
 
 

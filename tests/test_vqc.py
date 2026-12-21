@@ -4,6 +4,7 @@ import json
 import re
 from contextlib import redirect_stdout
 from dataclasses import asdict
+from fractions import Fraction
 from io import StringIO
 from pathlib import Path
 from random import Random
@@ -12,11 +13,41 @@ from unittest import TestCase
 from unittest.mock import patch
 
 import numpy as np
+from qiskit.quantum_info import Statevector
 
 from quafu_algorithms.algorithms.vqc import VQCModel, vqc
 
 
 class VQCTests(TestCase):
+    def test_exact_probability_does_not_follow_the_threshold(self):
+        for features, expected in (((0.25, 0.75), 0.75), ((0.25, 0.25), 0.25),
+                                   ((1 / 3, 0.0), 0.25), ((2 / 3, 0.0), 0.75)):
+            for threshold, label in ((np.nextafter(expected, 0), 1), (expected, 1),
+                                     (np.nextafter(expected, 1), 0)):
+                with self.subTest(features=features, threshold=threshold):
+                    model = VQCModel((0.0, 0.0), threshold=threshold)
+                    prediction = vqc(features, mode="predict", model=model)
+                    self.assertEqual((prediction.probability, prediction.label), (expected, label))
+
+    def test_exact_parity_at_endpoints_and_with_large_rotations(self):
+        for features, expected in (((1.0, 1.0), 0.0), ((1.0, 0.0), 1.0)):
+            model = VQCModel((0.0, 0.0), threshold=expected)
+            prediction = vqc(features, mode="predict", model=model)
+            self.assertEqual((prediction.probability, prediction.label), (expected, 1))
+        for features, angles in (((1e-10,), (0.0,)), ((0.2, 0.4, 0.7), (1e308, -1e308, 0.45))):
+            prediction = vqc(features, mode="predict", model=VQCModel(angles))
+            state = Statevector.from_instruction(prediction.circuit)
+            expected = state.probabilities([len(features) - 1])[1]
+            np.testing.assert_allclose(prediction.probability, expected, rtol=1e-13, atol=0)
+
+    def test_fractional_learning_rate_is_a_real_scalar(self):
+        rows = [((0.25, 0.75), 0), ((0.4, 0.2), 1)]
+        self.assertEqual(vqc(rows, mode="train", rate=Fraction(1, 2), steps=1),
+                         vqc(rows, mode="train", rate=0.5, steps=1))
+        for invalid in (True, Fraction(1, 10**400), Fraction(10**400, 1)):
+            with self.assertRaisesRegex(ValueError, "rate"):
+                vqc(rows, mode="train", rate=invalid)
+
     def test_multiqubit_parity_tie_and_neighbors(self):
         model = VQCModel((0.0,) * 10)
         # A single unbiased bit makes the parity exactly unbiased.

@@ -80,6 +80,17 @@ class GroverAdaptiveTests(unittest.TestCase):
         self.assertEqual(result.rounds[0].hits, result.rounds[0].counts["0"])
         self.assertGreater(result.rounds[0].hits, 0)
 
+    def test_masked_scores_fail_before_oracle_construction(self):
+        scores = np.ma.array([1., 2., -999., 3.], mask=[False, False, True, False])
+        with patch("quafu_algorithms.algorithms.grover_adaptive.grover_circuit") as build:
+            with self.assertRaisesRegex(ValueError, "masked"):
+                grover_adaptive_search(scores, threshold=0, iterations=1, max_rounds=1)
+            build.assert_not_called()
+        scores.mask = False
+        result = grover_adaptive_search(scores, threshold=0, iterations=1, max_rounds=1,
+                                        rng=np.random.default_rng(2), shots=8)
+        self.assertEqual((result.index, result.score), (2, -999.))
+
     def test_distinct_rational_scores_retain_exact_order_and_repr(self):
         better = Fraction(2**53) + Fraction(1, 4)
         threshold = better + Fraction(1, 4)

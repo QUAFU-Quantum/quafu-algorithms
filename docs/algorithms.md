@@ -23,8 +23,16 @@
 - 只有 `qrng(n_qubits=..., backend="replay", counts=...)` 接受直方图回放。直方图不保留比特先后顺序。`toeplitz_extract(bits, output_bits, seed_bits)` 要求有序输入。公平抽取先用 `commit_draw()` 固定名单、人数、计数和抽取编号，在独立种子公开前公布承诺，再用 `fair_draw()` 验证并抽取，结果在 `selected`。
 - `estimate_amplitude(powers, hits, shots)` 在本地按相同位置配对幂次、命中数和实收次数，返回概率。三列都应有序，不能用集合或字典代替。查看[五项 Baihua 历史复算](../examples/first-batch-baihua-public-records.md)。
 
+## 输入和线路检查
+
+- Grover 的得分表、QAOA 的初始角度和热启动概率、量子核的样本特征都需要完整数据。使用 NumPy 掩码数组时，先补齐缺失值或重新选择样本，避免把缺失项的底层存储值用于计算。
+- 向 VQE、Deutsch 或振幅估计传入自定义线路时，云端执行需要将线路转换为 OpenQASM 2。对于矩阵与门定义可能不一致的操作（例如含不对易项的 `PauliEvolutionGate`），算法包会核对矩阵，必要时重新分解。独立矩阵核验限单个门最多 4 个量子比特，整条线路可以更宽。若门超出核验范围、既无可用矩阵也无门定义，或分解无法保持等价，提交前会抛出 `ValueError`。可先将该门分解成已确认的基础门，再用同一条分解后的线路做本地和云端计算。
+- 振幅估计的 `confidence_level` 转为浮点数后必须严格介于 0 和 1 之间。云端测量完成后若拟合失败，可从异常中取回任务号和测量记录。
+
 ## 超时和异常
 
 `timeout` 以秒计。等待超时后任务可能仍在执行。保存 SDK 超时异常的 `job_id`，可用 `quafu.job(job_id).results(timeout=180)` 重新读取。常规云端结果的 `record["job_id"]` 标识任务组，Grover 各组记录在 `record["rounds"]`。
 
-已提交任务遇到异常回执时，查看 `AlgorithmExecutionError.job_id` 和 `record`。VQE 的 `VQEExecutionError` 是它的子类。如果 SDK 在返回整组结果前解码失败，记录中可能只有任务组号。Grover 后续轮次失败时还可查看 `completed_records` 和 `completed_rounds`。只有明确提供可核对的物理落点信息时，才能用回执确认实际测量位置。
+已提交任务遇到异常回执时，查看 `AlgorithmExecutionError.job_id` 和 `record`。VQE 的 `VQEExecutionError` 是它的子类。如果 SDK 在返回整组结果前解码失败，记录中可能只有任务组号。Grover 后续轮次失败时还可查看 `completed_records` 和 `completed_rounds`。
+
+核对实际测量位置时，按经典位对应物理比特编号、最终布局与可解析的执行测量指令。如果这些信息互相矛盾，算法包会拒绝使用该回执。旧回执可能缺少部分字段，不能仅凭计数推断物理比特编号。

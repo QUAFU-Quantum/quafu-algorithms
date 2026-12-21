@@ -81,9 +81,10 @@ class QUBOProblem:
         bits = tuple(values)
         if len(bits) != self.num_variables or any(bit not in (0, 1) for bit in bits):
             raise ValueError("Provide one binary value per QUBO variable")
+        # Select active coefficients without casting them to the input bits' dtype.
         return _sum_weights(
-            [self.offset] + [w * bits[i] for i, w in self.linear]
-            + [w * bits[i] * bits[j] for i, j, w in self.quadratic]
+            [self.offset] + [w for i, w in self.linear if bits[i]]
+            + [w for i, j, w in self.quadratic if bits[i] and bits[j]]
         )
 
     @classmethod

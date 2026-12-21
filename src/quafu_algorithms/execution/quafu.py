@@ -108,17 +108,26 @@ def _validate_placement(circuit, measurements):
     final = _receipt_object(circuit.get("layout"), "circuit.layout").get("final")
     if wires is None and final is None:
         return
+    used = set()
     for item in measurements:
+        # A legacy measurement may omit its physical ID. Still compare the
+        # routed logical wire with the readout of the corresponding cbit.
         physical = item.get("physical_qubit")
-        if physical is None:
-            continue
-        if wires is not None and wires.get(item["cbit"]) != physical:
-            raise ValueError("physical_qubit conflicts with the executed readout")
+        if wires is not None:
+            wire = wires.get(item["cbit"])
+            if wire is None or (physical is not None and physical != wire):
+                raise ValueError("physical_qubit conflicts with the executed readout")
+            physical = wire
         if final is not None:
             logical = item["virtual_qubit"]
             if (not isinstance(final, list) or not 0 <= logical < len(final)
-                    or type(final[logical]) is not int or final[logical] != physical):
+                    or type(final[logical]) is not int or final[logical] < 0
+                    or (physical is not None and final[logical] != physical)):
                 raise ValueError("physical_qubit conflicts with the final layout")
+            physical = final[logical]
+        if physical in used:
+            raise ValueError("Repeated physical_qubit in final measurements")
+        used.add(physical)
 
 
 def collect_measurements(requests, *, backend, shots, timeout, name, job_id=None):

@@ -17,7 +17,8 @@ from ..exceptions import AlgorithmExecutionError
 from ..execution.backends import run_counts, validate_backend
 from ..execution.local import exact_probabilities
 from ..implementations.qiskit.qaoa import (
-    circuit_for_angles, energy_vector, ising_terms, lower_tail_mean, mean_energy, validate_cloud_energies,
+    circuit_for_angles, energy_vector, ising_terms, lower_tail_mean, mean_energy,
+    sampled_energies, validate_cloud_energies,
 )
 from ..problems import QUBOProblem
 
@@ -82,14 +83,15 @@ def _probability_value(value, name, *, zero):
 
 def _count_metrics(problem, counts, fraction, cardinality):
     keys = sorted(bits for bits, count in counts.items() if count)
-    # Convert c0-rightmost count keys to variable order before evaluating the QUBO.
+    # The result exposes variable order, while the integer masks use c0-rightmost keys.
     solutions = [tuple(int(bit) for bit in reversed(key)) for key in keys]
-    energies = np.array([problem.energy(bits) for bits in solutions])
+    exact, energies = sampled_energies(problem, keys)
     weights = np.array([counts[key] for key in keys], dtype=float)
     weights /= weights.sum()
     # Use all returned shots for the mean and CVaR. Feasibility limits the best-solution search.
     feasible = [i for i, bits in enumerate(solutions) if cardinality is None or sum(bits) == cardinality]
-    best = min(feasible, key=energies.__getitem__) if feasible else None
+    # A large offset can make distinct sample energies round to the same float.
+    best = min(feasible, key=exact.__getitem__) if feasible else None
     mean = mean_energy(problem, energies, weights, counts=counts)
     tail = mean if fraction == 1 else lower_tail_mean(energies, weights, fraction)
     return mean, tail, solutions[best] if best is not None else None, (
@@ -126,6 +128,8 @@ def qaoa(
     width = problem.num_variables
     if isinstance(layers, bool) or not isinstance(layers, Integral) or layers < 1:
         raise ValueError("layers must be a positive integer")
+    # Narrow NumPy scalars can wrap in both the budget and angle-count checks.
+    layers = int(layers)
     if isinstance(max_rounds, bool) or not isinstance(max_rounds, Integral) or max_rounds < 0:
         raise ValueError("max_rounds must be a nonnegative integer")
     if isinstance(shots, bool) or not isinstance(shots, Integral) or shots <= 0:
@@ -141,6 +145,8 @@ def qaoa(
         raise ValueError("COBYLA requires at least 2 * layers + 2 evaluations")
     if initial is None and max_rounds == 0:
         raise ValueError("Provide initial angles for fixed-angle execution")
+    if np.ma.is_masked(initial):
+        raise ValueError("initial must not contain masked angles")
     angles = np.asarray([0.2] * layers + [0.4] * layers if initial is None else initial)
     if angles.shape != (2 * layers,) or angles.dtype.kind not in "iuf" or not np.isfinite(angles).all():
         raise ValueError("Provide one finite gamma and beta per layer")
@@ -162,6 +168,8 @@ def qaoa(
     elif feasible_initial is not None:
         raise ValueError("feasible_initial requires cardinality")
     if warm_start is not None:
+        if np.ma.is_masked(warm_start):
+            raise ValueError("warm_start must not contain masked probabilities")
         relaxed = np.asarray(warm_start)
         if relaxed.shape != (width,) or relaxed.dtype.kind not in "iuf" or not np.isfinite(relaxed).all() or np.any(
             (relaxed < 0) | (relaxed > 1)

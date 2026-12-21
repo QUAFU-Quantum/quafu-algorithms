@@ -69,11 +69,13 @@ def train_born_machine(target, width, *, max_rounds):
         options={"gtol": 1e-10, "ftol": 1e-14, "maxiter": max_rounds},
     )
     if not fit.success:
-        # At a sparse optimum the line search can fail even when the circuit fits.
+        # L-BFGS-B can exhaust its line search near an optimum. Recheck the
+        # circuit at the sqrt(ftol) scale in L1, never ignoring iteration limits.
         matches_target = (
-            np.isfinite(fit.fun)
+            str(fit.message).startswith("ABNORMAL")
+            and np.isfinite(fit.fun)
             and np.all(np.isfinite(fit.x))
-            and np.abs(born_probabilities(born_circuit(width, fit.x)) - target).sum() <= 2e-8
+            and np.abs(born_probabilities(born_circuit(width, fit.x)) - target).sum() <= 1e-7
         )
         if not matches_target:
             raise RuntimeError(f"QCBM fitting failed: {fit.message}")

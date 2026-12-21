@@ -78,6 +78,8 @@ def _finite_score(value, name):
 
 
 def _score_table(scores):
+    if np.ma.is_masked(scores):
+        raise ValueError("scores must not contain masked values")
     table = np.asarray(scores, dtype=object)
     size = table.size
     if table.ndim != 1 or size < 2 or size & (size - 1):

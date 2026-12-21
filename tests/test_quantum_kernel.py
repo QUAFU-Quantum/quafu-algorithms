@@ -1,6 +1,7 @@
 """Check kernel overlaps against dense-matrix values and verify raw-count reduction."""
 
 import unittest
+from fractions import Fraction
 from unittest.mock import patch
 
 import numpy as np
@@ -21,6 +22,23 @@ def direct_state(samples, bandwidth):
 
 
 class FidelityKernelTests(unittest.TestCase):
+    def test_masked_features_rejected_before_encoding_or_sampling(self):
+        valid = [[0.25, 0.75]]
+        masked = np.ma.array([[0.0, 0.0]], mask=[[False, True]])
+        with patch("quafu_algorithms.algorithms.quantum_kernel.zz_feature_circuit") as encode, \
+                patch("quafu_algorithms.algorithms.quantum_kernel.run_counts") as run:
+            for first, second, name in ((masked, valid, "X_a"), (valid, masked, "X_b")):
+                with self.subTest(name=name), self.assertRaisesRegex(ValueError, name):
+                    fidelity_kernel(first, second, backend="Baihua")
+            encode.assert_not_called()
+            run.assert_not_called()
+
+    def test_fractional_bandwidth_and_complete_masked_arrays(self):
+        first, second = [[0.25, 0.75]], [[0.0, 0.0]]
+        expected = fidelity_kernel(first, second, bandwidth=0.5)
+        result = fidelity_kernel(np.ma.array(first, mask=False), second, bandwidth=Fraction(1, 2))
+        np.testing.assert_array_equal(result.kernel_matrix, expected.kernel_matrix)
+
     def test_exact_matches_direct_overlap_in_rectangular_shape(self):
         first = [[0.2, 0.4], [2.0, 0.5], [0.3, 1.2]]
         second = [[0.6, 0.3], [0.3, 1.2]]
@@ -67,6 +85,8 @@ class FidelityKernelTests(unittest.TestCase):
             ([[1, 2, 3]], {}),
             ([[1j, 2]], {}),
             (valid, {"bandwidth": 0}),
+            (valid, {"bandwidth": Fraction(1, 10**400)}),
+            (valid, {"bandwidth": Fraction(10**400, 1)}),
             (valid, {"shots": 0}),
             ([[1e308, 1e308]], {}),
         ):
