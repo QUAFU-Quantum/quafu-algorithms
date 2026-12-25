@@ -56,17 +56,23 @@ def _validate_identity(row, job_id, backend, returned):
     if row.get("target") not in (None, backend):
         raise ValueError("target does not match the requested backend")
 
-    # Task details distinguish noisy execution from the two ideal simulator forms.
-    if backend == "sim" or backend.endswith("-sim-jiuding"):
-        kind = "sim"
+    # The SDK exposes the target as backend for simulators. Check the
+    # dispatcher chip separately when a simulator models a specific device.
+    if backend == "sim":
+        kind, chip = "sim", ""
+    elif backend.endswith("-sim-jiuding"):
+        kind, chip = "sim", backend.removesuffix("-sim-jiuding")
     elif backend.endswith("-sim"):
-        kind = "noisy"
+        kind, chip = "noisy", backend.removesuffix("-sim")
     else:
-        kind = "real"
+        kind, chip = "real", backend
     if row.get("kind") not in (None, kind):
         raise ValueError(f"kind does not match {backend} (expected {kind})")
-    if kind == "real" and row.get("chip") not in (None, backend):
+    if row.get("chip") not in (None, chip):
         raise ValueError("chip does not match the requested device")
+    # Finished tasks may have a placeholder error object with null fields.
+    if _receipt_object(row.get("error"), "error").get("category") is not None:
+        raise ValueError("Finished task reports an error category")
     # The SDK prefers result.shots_returned when both sections report a total.
     total = _receipt_object(row.get("execution"), "execution").get("shots_returned")
     if total is not None and (type(total) is not int or total != returned):
@@ -74,7 +80,7 @@ def _validate_identity(row, job_id, backend, returned):
 
 
 def _executed_readout(executed):
-    """Read physical wires only when the execution program identifies them."""
+    """Return measured classical bits and any identifiable physical wires."""
     text = executed.get("text")
     if text is None or executed.get("executed_source") == "assumed_passthrough":
         return None
@@ -90,15 +96,17 @@ def _executed_readout(executed):
         circuit = qasm2.loads("OPENQASM 2.0;\n" + "\n".join(statements), include_path=())
     except qasm2.QASM2ParseError:
         return None
-    if len(circuit.qregs) != 1:
-        return None  # A register-relative wire index may not be a physical ID.
+    # With multiple quantum registers a flattened wire index may not be a
+    # device ID. The classical destinations are still known.
+    physical_ids = len(circuit.qregs) == 1
     measured = {}
     for step in circuit.data:
         bit = circuit.find_bit(step.clbits[0]).index
         if bit in measured:
             raise ValueError("executed readout repeats a classical bit")
-        measured[bit] = circuit.find_bit(step.qubits[0]).index
-    return measured or None
+        measured[bit] = circuit.find_bit(step.qubits[0]).index if physical_ids else None
+    # An explicit program with zero readouts differs from a missing program.
+    return measured
 
 
 def _validate_placement(circuit, measurements):
@@ -108,14 +116,16 @@ def _validate_placement(circuit, measurements):
     final = _receipt_object(circuit.get("layout"), "circuit.layout").get("final")
     if wires is None and final is None:
         return
+    if wires is not None and wires.keys() != {item["cbit"] for item in measurements}:
+        raise ValueError("executed readout and receipt measure different classical bits")
     used = set()
     for item in measurements:
         # A legacy measurement may omit its physical ID. Still compare the
         # routed logical wire with the readout of the corresponding cbit.
         physical = item.get("physical_qubit")
-        if wires is not None:
-            wire = wires.get(item["cbit"])
-            if wire is None or (physical is not None and physical != wire):
+        wire = wires[item["cbit"]] if wires is not None else None
+        if wire is not None:
+            if physical is not None and physical != wire:
                 raise ValueError("physical_qubit conflicts with the executed readout")
             physical = wire
         if final is not None:
@@ -125,6 +135,8 @@ def _validate_placement(circuit, measurements):
                     or (physical is not None and final[logical] != physical)):
                 raise ValueError("physical_qubit conflicts with the final layout")
             physical = final[logical]
+        if physical is None:
+            continue
         if physical in used:
             raise ValueError("Repeated physical_qubit in final measurements")
         used.add(physical)
@@ -144,14 +156,12 @@ def collect_measurements(requests, *, backend, shots, timeout, name, job_id=None
         job_id = job.id
 
     record = new_record(job_id, backend, sdk.__version__, shots)
-    if not submit_new:
-        try:
-            job = sdk.job(job_id)
-        except (AttributeError, KeyError, TypeError, ValueError) as error:
-            raise AlgorithmExecutionError(f"invalid task group lookup: {error}", record) from error
-
     submitted_qasms = []
     try:
+        # job() already queries /status. Preserve the known ID even when
+        # that first request fails before we have a handle to read results.
+        if not submit_new:
+            job = sdk.job(job_id)
         results = list(job.results(timeout=timeout))
         # Retain every decoded circuit, including later ones if validation fails.
         record["groups"].extend(_measurement(result) for result in results)

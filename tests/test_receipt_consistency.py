@@ -46,6 +46,48 @@ class ReceiptConsistencyTests(unittest.TestCase):
                                                    return_value=_sdk(receipts)):
                 self.assertEqual(deutsch(0, 1, backend=target, shots=16).shots, 12)
 
+    def test_fixed_target_chip_is_checked_even_when_sdk_returns_target_as_backend(self):
+        for target, kind in (("sim", "sim"), ("Baihua-sim", "noisy"),
+                             ("Baihua-sim-jiuding", "sim"), ("Baihua", "real")):
+            def receipts(*args):
+                results = _receipts(*args)
+                results[0].raw.update(target=target, kind=kind, chip=chip)
+                return results
+
+            with self.subTest(target=target), patch("quafu_algorithms.execution.quafu._sdk",
+                                                   return_value=_sdk(receipts)):
+                chip = None  # Older receipts may omit the chip.
+                self.assertEqual(deutsch(0, 1, backend=target, shots=16).shots, 12)
+                chip = "Dongling"
+                with self.assertRaisesRegex(AlgorithmExecutionError, "chip") as failed:
+                    deutsch(0, 1, backend=target, shots=16)
+                self.assertEqual(failed.exception.job_id, "offline-job-2")
+                self.assertEqual(failed.exception.record["groups"][0]["shots_returned"], 12)
+
+    def test_executed_classical_bits_must_exactly_match_the_receipt(self):
+        def routed(*args):
+            results = _receipts(*args)
+            results[0].raw["circuit"]["executed"] = {"text": "OPENQASM 2.0; " + program}
+            return results
+
+        with patch("quafu_algorithms.execution.quafu._sdk", return_value=_sdk(routed)):
+            for program in (
+                "qreg q[2]; creg c[2]; measure q -> c;",
+                "qreg q[2]; creg c[1]; h q[0];",
+                "qreg q[2]; creg c[2]; measure q[0] -> c[1];",
+                "qreg q[2]; creg c[1]; measure q[0] -> c[0]; measure q[1] -> c[0];",
+                "qreg a[1]; qreg b[1]; creg c[2]; measure a[0] -> c[0]; measure b[0] -> c[1];",
+            ):
+                with self.subTest(program=program):
+                    with self.assertRaisesRegex(AlgorithmExecutionError, "classical bit") as failed:
+                        deutsch(0, 1, backend="Baihua", shots=16)
+                    self.assertTrue(failed.exception.job_id)
+                    self.assertEqual(failed.exception.record["groups"][0]["counts"], {"0": 12})
+
+            # A register-relative wire is ambiguous, but the two classical bits are known.
+            program = "qreg a[1]; qreg b[1]; creg c[2]; measure a[0] -> c[0]; measure b[0] -> c[1];"
+            self.assertEqual(qrng(2, backend="Baihua", shots=16).shots, 12)
+
     def test_swapped_final_wires_are_checked_by_cbit(self):
         def routed(*args):
             results = _receipts(*args)
@@ -100,15 +142,18 @@ class ReceiptConsistencyTests(unittest.TestCase):
     def test_sdk_rejects_conflicting_metadata_even_if_derived_backend_matches(self):
         from quafu import client as client_module
 
-        for key in ("job", "kind", "target", "shots_returned", "physical_qubit", "matching",
+        for key in ("job", "kind", "target", "error", "shots_returned", "physical_qubit", "matching",
                     "legacy", "assumed", "final layout"):
             transport = OfflineTransport("Baihua")
             original = transport.task_result
 
             def edit(job_id, seq, request):
                 raw = original(job_id, seq, request)
+                raw["error"] = {"category": None, "stage": None, "retryable": None, "detail": None, "vars": None}
                 if key == "job":
                     raw["job"]["job_id"] = "other"
+                elif key == "error":
+                    raw["error"]["category"] = "device.executionFailed"
                 elif key == "kind":
                     raw.update(kind="sim", chip=None)
                 elif key == "target":

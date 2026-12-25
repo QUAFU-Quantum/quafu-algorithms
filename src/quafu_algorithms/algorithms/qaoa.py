@@ -20,7 +20,7 @@ from ..implementations.qiskit.qaoa import (
     circuit_for_angles, energy_vector, ising_terms, lower_tail_mean, mean_energy,
     sampled_energies, validate_cloud_energies,
 )
-from ..problems import QUBOProblem
+from ..problems import QUBOProblem, _ordered_values
 
 
 @dataclass(frozen=True)
@@ -61,7 +61,7 @@ class QAOAResult:
         """Return an ideal probability. Input values follow variable order x[0], x[1], …."""
         if self._probabilities is None:
             raise ValueError("An exact probability is available only on the local simulator")
-        bits = tuple(values)
+        bits = _ordered_values(values)
         if len(bits) != self.n_qubits or any(bit not in (0, 1) for bit in bits):
             raise ValueError("Provide one binary value per variable")
         return float(self._probabilities[sum(int(bit) << i for i, bit in enumerate(bits))])
@@ -86,17 +86,20 @@ def _count_metrics(problem, counts, fraction, cardinality):
     # The result exposes variable order, while the integer masks use c0-rightmost keys.
     solutions = [tuple(int(bit) for bit in reversed(key)) for key in keys]
     exact, energies = sampled_energies(problem, keys)
-    weights = np.array([counts[key] for key in keys], dtype=float)
-    weights /= weights.sum()
+    shots = [int(counts[key]) for key in keys]
+    total = sum(shots)
+    weights = np.array(shots, dtype=float) / total
     # Use all returned shots for the mean and CVaR. Feasibility limits the best-solution search.
     feasible = [i for i, bits in enumerate(solutions) if cardinality is None or sum(bits) == cardinality]
+    # Divide once so an all-feasible histogram always reports exactly one.
+    feasible_rate = sum(shots[i] for i in feasible) / total
     # A large offset can make distinct sample energies round to the same float.
     best = min(feasible, key=exact.__getitem__) if feasible else None
     mean = mean_energy(problem, energies, weights, counts=counts)
     tail = mean if fraction == 1 else lower_tail_mean(energies, weights, fraction)
     return mean, tail, solutions[best] if best is not None else None, (
         float(energies[best]) if best is not None else None
-    ), float(weights[feasible].sum())
+    ), feasible_rate
 
 
 def qaoa(
@@ -162,7 +165,8 @@ def qaoa(
             raise ValueError("cardinality must be an integer between 0 and the number of variables")
         if warm_start is not None:
             raise ValueError("Choose either the cardinality-preserving mixer or warm_start")
-        feasible_bits = tuple(i < cardinality for i in range(width)) if feasible_initial is None else tuple(feasible_initial)
+        feasible_bits = (tuple(i < cardinality for i in range(width)) if feasible_initial is None
+                         else _ordered_values(feasible_initial))
         if len(feasible_bits) != width or any(bit not in (0, 1) for bit in feasible_bits) or sum(feasible_bits) != cardinality:
             raise ValueError("feasible_initial must have the requested number of ones")
     elif feasible_initial is not None:

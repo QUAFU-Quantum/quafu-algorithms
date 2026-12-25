@@ -20,21 +20,22 @@ def main():
     rows = [(x, int((x[0] >= 0.58) != (x[1] >= 0.43))) for x in features]
     # 前 72 行用于训练，后 48 行仅用于评估。
     fit = vqc(rows[:72], mode="train")
-    correct = sum(vqc(x, mode="predict", model=fit.model).label == label for x, label in rows[72:])
-    print(f"Held-out accuracy: {correct}/48")
+    test_rows = rows[72:]
+    correct = sum(vqc(x, mode="predict", model=fit.model).label == label for x, label in test_rows)
+    print(f"测试集判对 {correct}/{len(test_rows)}")
 
     # 复用历史实验的三位小数角度，保留训练时设定的分类阈值。
     model = VQCModel(tuple(round(angle, 3) for angle in fit.model.theta), threshold=fit.model.threshold)
     sample = (0.80, 0.30)
     ideal = vqc(sample, mode="predict", model=model)
-    print(f"Angles: {model.theta}")
-    print(f"Ideal prediction: label={ideal.label}, probability={ideal.probability:.6f}")
+    print(f"线路角度：{model.theta}")
+    print(f"理想预测：类别 {ideal.label}，概率 {ideal.probability:.6f}")
 
     if args.backend == "Baihua":
         # 显式选择 Baihua 后才提交新任务，沿用模拟时的输入和角度。
         live = vqc(sample, mode="predict", model=model, backend="Baihua", shots=1024, timeout=600)
-        print(f"Actual shots: {live.shots_returned}; counts: {live.counts}")
-        print(f"Baihua prediction: label={live.label}, frequency={live.probability:.6f}")
+        print(f"Baihua 实收 {live.shots_returned} 次，计数：{live.counts}")
+        print(f"Baihua 预测：类别 {live.label}，频率 {live.probability:.6f}")
 
 
 if __name__ == "__main__":

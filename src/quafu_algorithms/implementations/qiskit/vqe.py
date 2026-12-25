@@ -57,7 +57,11 @@ def prepare(hamiltonian, ansatz, initial, *, fixed):
         if fixed and ansatz.num_parameters:
             raise ValueError("Fixed-parameter evaluation requires initial for a parameterized ansatz")
         initial = np.zeros(ansatz.num_parameters)
-    values = np.asarray(initial)
+    # Plain asarray exposes the hidden angle stored behind a missing value.
+    values = np.ma.asarray(initial)
+    if np.ma.is_masked(values):
+        raise ValueError("initial must not contain masked angles")
+    values = np.asarray(values)
     if values.shape != (ansatz.num_parameters,) or values.dtype.kind not in "iuf" or not np.all(np.isfinite(values)):
         raise ValueError("Provide one finite real angle for each ansatz parameter")
     return groups, tuple(map(float, values))

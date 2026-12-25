@@ -1,19 +1,19 @@
 # QUAFU Algorithms
 
-**English** · [简体中文](https://github.com/QUAFU-Quantum/quafu-algorithms/blob/v0.1.0.post1/README_zh.md)
+**English** · [简体中文](https://github.com/QUAFU-Quantum/quafu-algorithms/blob/main/README_zh.md)
 
 [![PyPI](https://img.shields.io/pypi/v/quafu-algorithms.svg)](https://pypi.org/project/quafu-algorithms/)
 [![Tests](https://github.com/QUAFU-Quantum/quafu-algorithms/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/QUAFU-Quantum/quafu-algorithms/actions/workflows/test.yml)
-[![License](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/QUAFU-Quantum/quafu-algorithms/blob/v0.1.0.post1/LICENSE)
+[![License](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/QUAFU-Quantum/quafu-algorithms/blob/main/LICENSE)
 
 QUAFU Algorithms is a Python library for running quantum algorithms locally and on [QUAFU](https://quafu.com.cn). It uses Qiskit to build and simulate circuits. The optional QUAFU SDK submits jobs to the cloud simulator or quantum hardware and retrieves the results.
 
 ## Installation
 
-QUAFU Algorithms supports Python 3.9–3.13. For local simulation, install the package from [PyPI](https://pypi.org/project/quafu-algorithms/0.1.0.post1/) in a virtual environment.
+QUAFU Algorithms supports Python 3.9–3.13. For local simulation, install the package from [PyPI](https://pypi.org/project/quafu-algorithms/) in a virtual environment.
 
 ```sh
-python -m pip install "quafu-algorithms==0.1.0.post1"
+python -m pip install quafu-algorithms
 ```
 
 ### Optional QUAFU SDK
@@ -21,7 +21,7 @@ python -m pip install "quafu-algorithms==0.1.0.post1"
 For cloud simulation or hardware access, use the following command instead. It installs both the algorithm library and the SDK.
 
 ```sh
-python -m pip install "quafu-algorithms[quafu]==0.1.0.post1"
+python -m pip install "quafu-algorithms[quafu]"
 ```
 
 ## Getting started
@@ -52,13 +52,13 @@ For example, add `backend="Baihua", shots=1024, timeout=180` to the function cal
 
 The following examples include Python code and expected output. The guides are in Chinese.
 
-- [Grover adaptive search](https://github.com/QUAFU-Quantum/quafu-algorithms/blob/v0.1.0.post1/examples/grover_adaptive/page-handoff.md) — Choose the most valuable cargo that fits a weight limit.
-- [Quantum kernels](https://github.com/QUAFU-Quantum/quafu-algorithms/blob/v0.1.0.post1/examples/quantum_kernel/page-handoff.md) — Compare exact and sampled kernel values on the two-moons dataset.
-- [Variational quantum classifier (VQC)](https://github.com/QUAFU-Quantum/quafu-algorithms/blob/v0.1.0.post1/examples/vqc/page-handoff.md) — Train a classifier on synthetic inspection data and predict the class of a new sample.
-- [Quantum circuit Born machine (QCBM)](https://github.com/QUAFU-Quantum/quafu-algorithms/blob/v0.1.0.post1/examples/qcbm/page-handoff.md) — Learn a joint distribution from synthetic rainfall records and sample rainfall at two sites.
-- [Maximum likelihood amplitude estimation](https://github.com/QUAFU-Quantum/quafu-algorithms/blob/v0.1.0.post1/examples/amplitude_estimation/page-handoff.md) — Estimate the expected payoff of a European call option before discounting.
+- [Grover adaptive search](https://github.com/QUAFU-Quantum/quafu-algorithms/blob/main/examples/grover_adaptive/page-handoff.md) — Choose the most valuable cargo that fits a weight limit.
+- [Quantum kernels](https://github.com/QUAFU-Quantum/quafu-algorithms/blob/main/examples/quantum_kernel/page-handoff.md) — Compare exact and sampled kernel values on the two-moons dataset.
+- [Variational quantum classifier (VQC)](https://github.com/QUAFU-Quantum/quafu-algorithms/blob/main/examples/vqc/page-handoff.md) — Train a classifier on synthetic inspection data and predict the class of a new sample.
+- [Quantum circuit Born machine (QCBM)](https://github.com/QUAFU-Quantum/quafu-algorithms/blob/main/examples/qcbm/page-handoff.md) — Learn a joint distribution from synthetic rainfall records and sample rainfall at two sites.
+- [Maximum likelihood amplitude estimation](https://github.com/QUAFU-Quantum/quafu-algorithms/blob/main/examples/amplitude_estimation/page-handoff.md) — Estimate the expected payoff of a European call option before discounting.
 
-[Getting started](https://github.com/QUAFU-Quantum/quafu-algorithms/blob/v0.1.0.post1/docs/getting-started.md) · [API reference](https://github.com/QUAFU-Quantum/quafu-algorithms/blob/v0.1.0.post1/docs/algorithms.md) · [Baihua measurement records](https://github.com/QUAFU-Quantum/quafu-algorithms/blob/v0.1.0.post1/examples/first-batch-baihua-public-records.md) · [All examples](https://github.com/QUAFU-Quantum/quafu-algorithms/tree/v0.1.0.post1/examples)
+[Getting started](https://github.com/QUAFU-Quantum/quafu-algorithms/blob/main/docs/getting-started.md) · [API reference](https://github.com/QUAFU-Quantum/quafu-algorithms/blob/main/docs/algorithms.md) · [Baihua measurement records](https://github.com/QUAFU-Quantum/quafu-algorithms/blob/main/examples/first-batch-baihua-public-records.md) · [All examples](https://github.com/QUAFU-Quantum/quafu-algorithms/tree/main/examples) · [Release notes](docs/release-notes.md)
 
 ## Development
 
@@ -70,8 +70,8 @@ python -m pip check
 python -I -B -X utf8 -m unittest discover -s tests
 ```
 
-To reproduce the documented results, follow the [environment setup instructions](https://github.com/QUAFU-Quantum/quafu-algorithms/blob/v0.1.0.post1/docs/getting-started.md#复现页面输出) for Windows x64 and CPython 3.11.0. The offline checks run the examples and recompute results from recorded counts without submitting new jobs.
+To reproduce the documented results, follow the [environment setup instructions](https://github.com/QUAFU-Quantum/quafu-algorithms/blob/main/docs/getting-started.md#复现页面输出) for the reference environment. The offline checks run the examples and recompute results from recorded counts without submitting new jobs.
 
 ## License
 
-QUAFU Algorithms is available under the [MIT License](https://github.com/QUAFU-Quantum/quafu-algorithms/blob/v0.1.0.post1/LICENSE).
+QUAFU Algorithms is available under the [MIT License](https://github.com/QUAFU-Quantum/quafu-algorithms/blob/main/LICENSE).

@@ -74,9 +74,11 @@ class VQCTests(TestCase):
             namespace = {}
             exec(compile(source, "page-handoff.md", "exec"), namespace)
             self.assertEqual(namespace["predicted"].label, 0)
-            with patch("sys.argv", ["run_vqc.py"]):
+            page_output = output.getvalue()
+            self.assertIn("理想预测：类别 0，概率 0.629412", page_output)
+            with patch("sys.argv", ["run_vqc.py"]), redirect_stdout(StringIO()) as script:
                 run_path(str(directory / "run_vqc.py"), run_name="__main__")
-            self.assertIn("Ideal prediction: label=0, probability=0.629412", output.getvalue())
+            self.assertEqual(script.getvalue(), page_output)
 
     def test_archived_case_training_and_prediction(self):
         rng = Random(42)
