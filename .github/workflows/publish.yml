@@ -1,0 +1,72 @@
+name: Publish to PyPI
+
+on:
+  release:
+    types: [published]
+
+permissions: {}
+
+jobs:
+  build:
+    if: github.repository == 'QUAFU-Quantum/quafu-algorithms' && github.event.release.tag_name != 'v0.1.0.dev7'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      artifact_name: release-dist-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11.0'
+      - run: python -m pip install build twine
+      - name: Check the release tag against package metadata
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          python - <<'PY'
+          import os
+          import tomllib
+          from pathlib import Path
+
+          from packaging.version import Version
+
+          project = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))["project"]
+          version = Version(project["version"])
+          tag = os.environ["RELEASE_TAG"]
+          if version < Version("0.1.0"):
+              raise SystemExit(f"The release workflow starts at 0.1.0, got {version}.")
+          if tag != f"v{version}" or os.environ["GITHUB_REF"] != f"refs/tags/{tag}":
+              raise SystemExit(f"Release tag {tag!r} must match package version v{version} and the tagged ref.")
+          PY
+      - run: python -m build
+      - run: python -m twine check --strict dist/*
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-dist-${{ github.run_attempt }}
+          path: dist/
+          if-no-files-found: error
+
+  test:
+    needs: build
+    permissions:
+      contents: read
+    uses: ./.github/workflows/test.yml
+    with:
+      artifact_name: ${{ needs.build.outputs.artifact_name }}
+
+  publish:
+    needs: [build, test]
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.build.outputs.artifact_name }}
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@release/v1

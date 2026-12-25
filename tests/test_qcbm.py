@@ -13,6 +13,18 @@ from quafu_algorithms.algorithms.qcbm import QCBMModel, qcbm
 
 
 class QCBMTests(TestCase):
+    def test_invalid_training_and_sampling_options_stop_before_work(self):
+        with patch("quafu_algorithms.algorithms.qcbm.run_counts") as submit:
+            for rounds in (-1, 0, False, 2.5, 3):
+                with self.subTest(rounds=rounds), self.assertRaisesRegex(ValueError, "max_rounds"):
+                    qcbm(QCBMModel((0.1,)), mode="sample", backend="Baihua", max_rounds=rounds)
+            submit.assert_not_called()
+        with patch("quafu_algorithms.algorithms.qcbm.train_born_machine") as fit:
+            for options in ({"shots": -1}, {"shots": 10}, {"timeout": -1}, {"seed": 42}):
+                with self.subTest(options=options), self.assertRaisesRegex(ValueError, "sampling"):
+                    qcbm([0.5, 0.5], mode="train", **options)
+            fit.assert_not_called()
+
     def test_training_and_sampling_reproduce_two_station_example(self):
         target = (0.40, 0.10, 0.15, 0.35)
         fit = qcbm(target, mode="train")
@@ -60,11 +72,28 @@ class QCBMTests(TestCase):
         fit = qcbm(target, mode="train")
         np.testing.assert_allclose(list(fit.probabilities.values()), target, atol=1e-8, rtol=0)
 
+    def test_dense_and_sparse_targets_at_line_search_precision(self):
+        for target in ((0.4, 0.2, 0.2, 0.2), (0.0, 0.0, 0.6, 0.4)):
+            with self.subTest(target=target):
+                fit = qcbm(target, mode="train")
+                probabilities = np.array(list(fit.probabilities.values()))
+                self.assertLessEqual(np.abs(probabilities - target).sum(), 1e-7)
+                self.assertAlmostEqual(fit.loss, -np.dot(target, np.log(probabilities.clip(1e-12, 1))))
+                self.assertGreater(fit.evaluations, 0)
+
+    def test_iteration_limit_is_not_a_line_search_failure(self):
+        # The initial uniform model already matches this target to roundoff.
+        failed = OptimizeResult(success=False, message="STOP: ITERATION LIMIT", status=1,
+                                x=np.array([np.pi / 2]), fun=np.log(2), nfev=2)
+        with patch("quafu_algorithms.implementations.qiskit.qcbm.minimize", return_value=failed):
+            with self.assertRaisesRegex(RuntimeError, "ITERATION LIMIT"):
+                qcbm((0.5, 0.5), mode="train", max_rounds=1)
+
     def test_abnormal_optimizer_without_an_accurate_fit_still_fails(self):
-        failed = OptimizeResult(success=False, message="line search failed", x=np.full(3, np.pi / 2),
+        failed = OptimizeResult(success=False, message="ABNORMAL: ", status=2, x=np.full(3, np.pi / 2),
                                 fun=0.0, nfev=1)
         with patch("quafu_algorithms.implementations.qiskit.qcbm.minimize", return_value=failed):
-            with self.assertRaisesRegex(RuntimeError, "line search failed"):
+            with self.assertRaisesRegex(RuntimeError, "ABNORMAL"):
                 qcbm((1.0, 0.0, 0.0, 0.0), mode="train")
 
     def test_normalized_float32_probabilities_are_accepted(self):

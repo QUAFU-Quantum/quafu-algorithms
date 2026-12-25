@@ -27,10 +27,19 @@ def ising_terms(problem):
     return np.array([_sum_weights(terms) for terms in field_terms]), couplings
 
 
-def energy_vector(problem):
-    """Return the original QUBO energy at each computational-basis index."""
+def validate_cloud_energies(problem):
+    """Catch provable energy overflows without enumerating an exponential state space."""
+    if problem.quadratic:
+        # Check an attainable energy, since a sum of coefficient magnitudes
+        # could reject a valid model whose linear and quadratic terms cancel.
+        problem.energy((1,) * problem.num_variables)
+    else:
+        # For a linear objective the sign of each coefficient gives both extrema.
+        for positive in (True, False):
+            _sum_weights([problem.offset] + [w for _, w in problem.linear if (w > 0) == positive])
 
-    size = 1 << problem.num_variables
+
+def _energy_units(problem):
     masks = [(0, problem.offset)]
     masks.extend((1 << i, weight) for i, weight in problem.linear)
     masks.extend(((1 << i) | (1 << j), weight) for i, j, weight in problem.quadratic)
@@ -38,19 +47,39 @@ def energy_vector(problem):
     ratios = [(mask, *weight.as_integer_ratio()) for mask, weight in masks]
     denominator = max(divisor for _, _, divisor in ratios)
     units = [(mask, numerator * (denominator // divisor)) for mask, numerator, divisor in ratios]
+    return units, denominator
+
+
+def _state_total(units, state):
+    return sum(unit for mask, unit in units if (state & mask) == mask)
+
+
+def _float_energies(totals, denominator, size):
+    try:
+        return np.fromiter((total / denominator for total in totals), dtype=float, count=size)
+    except OverflowError as error:
+        raise ValueError("QUBO energy exceeds the finite float range") from error
+
+
+def sampled_energies(problem, keys):
+    """Return exact integer totals for ranking and energies in the original QUBO units."""
+    units, denominator = _energy_units(problem)
+    totals = [_state_total(units, int(key, 2)) for key in keys]
+    return totals, _float_energies(totals, denominator, len(keys))
+
+
+def energy_vector(problem):
+    """Return the original QUBO energy at each computational-basis index."""
+
+    size = 1 << problem.num_variables
+    units, denominator = _energy_units(problem)
     absolute_bound = sum(abs(unit) for _, unit in units)
     limb_base = 1 << 52
     wide = absolute_bound > np.iinfo(np.int64).max
     if wide and (absolute_bound > limb_base**2 or len(units) >= 1 << 11):
         # Coefficients with a wider range still use exact sums before rounding.
-        try:
-            return np.fromiter(
-                (sum(unit for mask, unit in units if (state & mask) == mask) / denominator
-                 for state in range(size)),
-                dtype=float, count=size,
-            )
-        except OverflowError as error:
-            raise ValueError("QUBO energy exceeds the finite float range") from error
+        totals = (_state_total(units, state) for state in range(size))
+        return _float_energies(totals, denominator, size)
 
     exponent = denominator.bit_length() - 1
     if wide:
@@ -81,9 +110,18 @@ def energy_vector(problem):
     return energy
 
 
+def _weighted_sum(energies, weights):
+    # Roundoff in the total mass can overflow a dot product near float limits.
+    # Both callers retry nonfinite results with a range-safe calculation.
+    with np.errstate(over="ignore", invalid="ignore"):
+        return float(energies @ weights)
+
+
 def mean_energy(problem, energies, weights, *, counts=None):
     """Evaluate the QUBO mean, retaining small terms after large cancellations."""
-    mean = float(energies @ weights)
+    if not problem.linear and not problem.quadratic:
+        return problem.offset
+    mean = _weighted_sum(energies, weights)
     scale = max(
         abs(problem.offset),
         max((abs(weight) for _, weight in problem.linear), default=0.0),
@@ -187,9 +225,20 @@ def circuit_for_angles(fields, couplings, scale, theta, *, feasible_bits, warm_a
 
 def lower_tail_mean(energies, weights, fraction, order=None):
     order = np.argsort(energies, kind="stable") if order is None else order
+    if energies[order[0]] == energies[order[-1]]:
+        return float(energies[order[0]])
     sorted_weights = weights[order]
     # Include only the fraction of the boundary mass needed to reach alpha.
     cumulative = np.cumsum(sorted_weights)
     before = np.concatenate(([0.0], cumulative[:-1]))
     selected = np.clip(fraction - before, 0.0, sorted_weights)
-    return float(energies[order] @ (selected / fraction))
+    mass = selected / fraction
+    sorted_energies = energies[order]
+    tail = _weighted_sum(sorted_energies, mass)
+    if isfinite(tail):
+        return tail
+    # Normalize in scaled units and keep the average in its convex range.
+    scale = max(abs(sorted_energies[0]), abs(sorted_energies[-1]))
+    scaled = sorted_energies / scale
+    average = np.average(scaled, weights=mass)
+    return float(np.clip(average, scaled[0], scaled[-1]) * scale)

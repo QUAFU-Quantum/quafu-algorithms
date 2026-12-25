@@ -8,7 +8,7 @@ handles finite-shot execution.
 
 from collections.abc import Mapping, Set
 from dataclasses import dataclass
-from math import isfinite, ulp
+from math import isfinite
 from numbers import Integral, Real
 from typing import Optional, Union
 
@@ -16,7 +16,7 @@ import numpy as np
 from qiskit import QuantumCircuit
 
 from ..execution.backends import run_counts
-from ..implementations.qiskit.vqc import classifier_circuit, positive_probability, train_classifier
+from ..implementations.qiskit.vqc import classifier_circuit, parity_probability, train_classifier
 
 
 def _angles(values):
@@ -116,8 +116,14 @@ def vqc(
             raise ValueError("Train locally with exact probabilities and without a fitted model")
         if isinstance(steps, bool) or not isinstance(steps, Integral) or steps < 0:
             raise ValueError("steps must be a nonnegative integer")
-        if isinstance(rate, bool) or not isinstance(rate, Real) or not isfinite(rate) or rate <= 0:
-            raise ValueError("rate must be a finite positive number")
+        try:
+            if isinstance(rate, (bool, np.bool_)) or not isinstance(rate, Real):
+                raise ValueError
+            rate = float(rate)
+            if not isfinite(rate) or rate <= 0:
+                raise ValueError
+        except (TypeError, ValueError, OverflowError) as error:
+            raise ValueError("rate must be a finite positive number") from error
         try:
             training_rows = iter(data)
         except TypeError as error:
@@ -153,10 +159,8 @@ def vqc(
     features = _features(data, model.n_features)
     if backend == "simulator" and shots is None:
         circuit = classifier_circuit(features, model.theta)
-        probability = positive_probability(circuit)
-        # State-vector roundoff can put a theoretical tie just below the threshold.
-        if abs(probability - model.threshold) <= 4 * ulp(model.threshold):
-            probability = model.threshold
+        # Only the label depends on the threshold, including at adjacent floats.
+        probability = parity_probability(features, model.theta)
         return VQCPredictionResult(probability, int(probability >= model.threshold), circuit)
 
     circuit = classifier_circuit(features, model.theta, measure=True)

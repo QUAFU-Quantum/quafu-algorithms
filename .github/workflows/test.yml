@@ -1,0 +1,103 @@
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_call:
+    inputs:
+      artifact_name:
+        description: Wheel and sdist artifact from the release build.
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  pytest:
+    name: pytest (Python ${{ matrix.python }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.9', '3.10', '3.11.0', '3.12', '3.13']
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/download-artifact@v8
+        if: inputs.artifact_name != ''
+        with:
+          name: ${{ inputs.artifact_name }}
+          path: dist
+      - name: Install checkout with QUAFU SDK
+        if: inputs.artifact_name == ''
+        run: python -m pip install ".[quafu]" "pytest>=8,<9"
+      - name: Install release wheel with QUAFU SDK
+        if: inputs.artifact_name != ''
+        shell: bash
+        run: |
+          wheel=(dist/*.whl)
+          python -m pip install "${wheel[0]}[quafu]" "pytest>=8,<9"
+      - run: python -m pip check
+      - run: python -I -B -X utf8 -m pytest tests
+
+  sdist:
+    name: Source distribution (Python 3.11.0)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11.0'
+      - uses: actions/download-artifact@v8
+        if: inputs.artifact_name != ''
+        with:
+          name: ${{ inputs.artifact_name }}
+          path: dist
+      - name: Build the source archive for branch checks
+        if: inputs.artifact_name == ''
+        run: |
+          python -m pip install build
+          python -m build --sdist
+      - name: Install and test the archived sources outside the checkout
+        run: |
+          archive=(dist/*.tar.gz)
+          python -m pip install "${archive[0]}[quafu]" "pytest>=8,<9"
+          python -m pip check
+          extracted="$(mktemp -d)"
+          tar -xzf "${archive[0]}" -C "$extracted" --strip-components=1
+          cd "$extracted"
+          python -I -B -X utf8 -m pytest tests
+
+  page_examples:
+    name: Page example output (Windows, Python 3.11.0)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11.0'
+      - uses: actions/download-artifact@v8
+        if: inputs.artifact_name != ''
+        with:
+          name: ${{ inputs.artifact_name }}
+          path: dist
+      - name: Install checkout without QUAFU SDK
+        if: inputs.artifact_name == ''
+        run: python -m pip install --constraint tests/constraints-page-examples.txt .
+      - name: Install release wheel without QUAFU SDK
+        if: inputs.artifact_name != ''
+        shell: bash
+        run: python -m pip install --constraint tests/constraints-page-examples.txt dist/*.whl
+      - run: python -m pip check
+      - run: python -I -B -X utf8 examples/check_page_handoffs.py

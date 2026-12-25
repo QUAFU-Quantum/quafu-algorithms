@@ -5,7 +5,7 @@ readout probability, and fits the angles by full-batch gradient descent.
 The public wrapper handles device sampling and assigns labels.
 """
 
-from math import pi
+from math import cos, pi, radians, sin
 
 import numpy as np
 from qiskit import ClassicalRegister, QuantumCircuit
@@ -36,6 +36,29 @@ def positive_probability(circuit):
     probabilities = exact_probabilities(circuit)
     # The most significant basis bit represents the last qubit.
     return float(np.clip(probabilities[len(probabilities) // 2 :].sum(), 0, 1))
+
+
+def parity_probability(features, theta):
+    """Compute the odd parity of the independent RY bits before the CNOTs."""
+    odd = 0.0
+    flipped = False
+    for feature, angle in zip(features, theta):
+        # Center the feature at 90 degrees to preserve a fair split. Keep the
+        # model rotation separate so large angles do not absorb the feature.
+        centered = radians(90 - 180 * feature)
+        bias = sin(centered) * cos(angle) - cos(centered) * sin(angle)
+        # Track the rarer outcome, complementing parity for each inverted bit.
+        if bias < 0:
+            flipped = not flipped
+            feature, angle = 1 - feature, -angle
+        if abs(bias) <= 0.5:
+            p = (1 - abs(bias)) / 2
+        else:
+            # Computing the amplitude directly avoids cancellation near p=0.
+            a, b = pi * feature / 2, angle / 2
+            p = (sin(a) * cos(b) + cos(a) * sin(b)) ** 2
+        odd += (1 - 2 * odd) * p
+    return 1 - odd if flipped else odd
 
 
 def train_classifier(rows, initial, *, steps, rate):

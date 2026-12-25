@@ -23,8 +23,8 @@ def main():
     correct = sum(vqc(x, mode="predict", model=fit.model).label == label for x, label in rows[72:])
     print(f"Held-out accuracy: {correct}/48")
 
-    # 公开实验用保留三位小数的角度，模拟也用同一组值。
-    model = VQCModel(tuple(round(angle, 3) for angle in fit.model.theta))
+    # 复用历史实验的三位小数角度，保留训练时设定的分类阈值。
+    model = VQCModel(tuple(round(angle, 3) for angle in fit.model.theta), threshold=fit.model.threshold)
     sample = (0.80, 0.30)
     ideal = vqc(sample, mode="predict", model=model)
     print(f"Angles: {model.theta}")

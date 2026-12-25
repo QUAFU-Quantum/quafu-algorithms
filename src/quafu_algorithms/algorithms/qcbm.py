@@ -101,10 +101,12 @@ def qcbm(
     sum to one. Sums within input rounding tolerance are normalized. Local
     fitting uses exact probabilities and up to max_rounds optimizer iterations.
     Read the model, its 2**n - 1 conditional rotation angles, fitted
-    probabilities and optimizer statistics from the result.
+    probabilities and optimizer statistics from the result. Leave shots, seed
+    and timeout at their defaults during training.
 
-    In sample mode, provide the fitted model as data. Set shots for the requested
-    count and seed for reproducible local sampling. A device backend submits a new task
+    In sample mode, provide the fitted model as data and leave max_rounds at
+    its default. Set shots for the requested count and seed for reproducible
+    local sampling. A device backend submits a new task
     and returns its receipt in record. The highest-index qubit is the most
     significant printed bit. Frequencies divide by the actual returned count,
     and TVD compares them with the same circuit's exact distribution.
@@ -112,6 +114,8 @@ def qcbm(
     if mode == "train":
         if backend != "simulator":
             raise ValueError("Training uses local exact probabilities")
+        if not isinstance(shots, Integral) or shots != 1024 or seed is not None or timeout is not None:
+            raise ValueError("shots, seed and timeout are sampling-only options")
         if isinstance(max_rounds, bool) or not isinstance(max_rounds, Integral) or max_rounds < 1:
             raise ValueError("max_rounds must be a positive integer")
         values = _values(data)
@@ -135,6 +139,8 @@ def qcbm(
         raise ValueError("mode must be 'train' or 'sample'")
     if not isinstance(data, QCBMModel):
         raise ValueError("Sampling requires a trained QCBMModel")
+    if not isinstance(max_rounds, Integral) or max_rounds != 200:
+        raise ValueError("max_rounds is a training-only option")
     width = data.n_qubits
     probabilities = _distribution(born_probabilities(born_circuit(width, data.angles)), width)
     circuit = born_circuit(width, data.angles, measure=True)

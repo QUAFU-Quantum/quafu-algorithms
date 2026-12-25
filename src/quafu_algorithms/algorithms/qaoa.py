@@ -13,9 +13,13 @@ import numpy as np
 from qiskit import QuantumCircuit
 from scipy.optimize import minimize
 
+from ..exceptions import AlgorithmExecutionError
 from ..execution.backends import run_counts, validate_backend
 from ..execution.local import exact_probabilities
-from ..implementations.qiskit.qaoa import circuit_for_angles, energy_vector, ising_terms, lower_tail_mean, mean_energy
+from ..implementations.qiskit.qaoa import (
+    circuit_for_angles, energy_vector, ising_terms, lower_tail_mean, mean_energy,
+    sampled_energies, validate_cloud_energies,
+)
 from ..problems import QUBOProblem
 
 
@@ -79,14 +83,15 @@ def _probability_value(value, name, *, zero):
 
 def _count_metrics(problem, counts, fraction, cardinality):
     keys = sorted(bits for bits, count in counts.items() if count)
-    # Convert c0-rightmost count keys to variable order before evaluating the QUBO.
+    # The result exposes variable order, while the integer masks use c0-rightmost keys.
     solutions = [tuple(int(bit) for bit in reversed(key)) for key in keys]
-    energies = np.array([problem.energy(bits) for bits in solutions])
+    exact, energies = sampled_energies(problem, keys)
     weights = np.array([counts[key] for key in keys], dtype=float)
     weights /= weights.sum()
     # Use all returned shots for the mean and CVaR. Feasibility limits the best-solution search.
     feasible = [i for i, bits in enumerate(solutions) if cardinality is None or sum(bits) == cardinality]
-    best = min(feasible, key=energies.__getitem__) if feasible else None
+    # A large offset can make distinct sample energies round to the same float.
+    best = min(feasible, key=exact.__getitem__) if feasible else None
     mean = mean_energy(problem, energies, weights, counts=counts)
     tail = mean if fraction == 1 else lower_tail_mean(energies, weights, fraction)
     return mean, tail, solutions[best] if best is not None else None, (
@@ -111,15 +116,20 @@ def qaoa(
     mixer. Probabilities are clipped to [0.05, 0.95] before preparation.
     cvar_fraction sets the low-energy mass included in the objective.
 
-    value and cvar come from the ideal distribution in local mode and
-    from returned counts in cloud mode. In both modes the best solution and
-    feasible_rate describe finite samples. seed controls the local sampler.
+    Local value and cvar use ideal probabilities. With the XY mixer only
+    strings with k ones have nonzero ideal probability. Cloud estimates use
+    every returned shot, including infeasible outcomes. In both modes the
+    best solution and feasible_rate describe finite samples. seed controls
+    the local sampler. A cloud scoring error retains the job ID and the
+    available measurements in AlgorithmExecutionError.
     """
     validate_backend(backend)
     problem = _qubo_problem(problem)
     width = problem.num_variables
     if isinstance(layers, bool) or not isinstance(layers, Integral) or layers < 1:
         raise ValueError("layers must be a positive integer")
+    # Narrow NumPy scalars can wrap in both the budget and angle-count checks.
+    layers = int(layers)
     if isinstance(max_rounds, bool) or not isinstance(max_rounds, Integral) or max_rounds < 0:
         raise ValueError("max_rounds must be a nonnegative integer")
     if isinstance(shots, bool) or not isinstance(shots, Integral) or shots <= 0:
@@ -135,6 +145,8 @@ def qaoa(
         raise ValueError("COBYLA requires at least 2 * layers + 2 evaluations")
     if initial is None and max_rounds == 0:
         raise ValueError("Provide initial angles for fixed-angle execution")
+    if np.ma.is_masked(initial):
+        raise ValueError("initial must not contain masked angles")
     angles = np.asarray([0.2] * layers + [0.4] * layers if initial is None else initial)
     if angles.shape != (2 * layers,) or angles.dtype.kind not in "iuf" or not np.isfinite(angles).all():
         raise ValueError("Provide one finite gamma and beta per layer")
@@ -156,11 +168,15 @@ def qaoa(
     elif feasible_initial is not None:
         raise ValueError("feasible_initial requires cardinality")
     if warm_start is not None:
+        if np.ma.is_masked(warm_start):
+            raise ValueError("warm_start must not contain masked probabilities")
         relaxed = np.asarray(warm_start)
         if relaxed.shape != (width,) or relaxed.dtype.kind not in "iuf" or not np.isfinite(relaxed).all() or np.any(
             (relaxed < 0) | (relaxed > 1)
         ):
             raise ValueError("warm_start must give one probability in [0, 1] per variable")
+        # Promote before clipping and taking roots, including for float16 inputs.
+        relaxed = relaxed.astype(float, copy=False)
         warm_angles = 2 * np.arcsin(np.sqrt(np.clip(relaxed, 0.05, 0.95)))
 
     fields, couplings = ising_terms(problem)
@@ -184,16 +200,28 @@ def qaoa(
     if backend == "simulator":
         energies = energy_vector(problem)
         order = None if fraction == 1 else np.argsort(energies, kind="stable")
+        infeasible = None
+        if cardinality is not None:
+            infeasible = np.bitwise_count(np.arange(energies.size, dtype=np.uint32)) != cardinality
+
+        def distribution(state):
+            prob = exact_probabilities(state)
+            if infeasible is not None:
+                # An ideal XY mixer conserves Hamming weight. Tiny numerical leakage
+                # could otherwise account for the entire low-energy CVaR tail.
+                prob[infeasible] = 0.0
+                prob /= prob.sum()
+            return prob
 
         def score(prob):
             return mean_energy(problem, energies, prob) if order is None else lower_tail_mean(energies, prob, fraction, order)
 
         if max_rounds:
-            trained = minimize(lambda values: score(exact_probabilities(circuit_at(values))), angles, method="COBYLA",
+            trained = minimize(lambda values: score(distribution(circuit_at(values))), angles, method="COBYLA",
                                options={"maxiter": int(max_rounds), "tol": 1e-8})
             angles, evaluations, converged = trained.x, int(trained.nfev), bool(trained.success)
         circuit = circuit_at(angles)
-        probabilities = exact_probabilities(circuit)
+        probabilities = distribution(circuit)
         # Report exact local expectations and draw a separate finite sample for candidate solutions.
         mean = mean_energy(problem, energies, probabilities)
         tail = mean if order is None else score(probabilities)
@@ -201,12 +229,18 @@ def qaoa(
         counts = {format(int(index), f"0{width}b"): int(draws[index]) for index in np.flatnonzero(draws)}
         record = None
     else:
+        validate_cloud_energies(problem)
         circuit = circuit_at(angles)
         measured = circuit.copy()
         measured.measure_all()
         (counts,), record = run_counts([measured], backend=backend, shots=shots, timeout=timeout, task_name="QAOA")
         record["task_id"] = record["groups"][0]["task_id"]
-    sampled_mean, sampled_tail, best, value, feasible_rate = _count_metrics(problem, counts, fraction, cardinality)
+    try:
+        sampled_mean, sampled_tail, best, value, feasible_rate = _count_metrics(problem, counts, fraction, cardinality)
+    except (ArithmeticError, ValueError) as error:
+        if record is None:
+            raise
+        raise AlgorithmExecutionError(f"Could not score QAOA measurements: {error}", record) from error
     if backend != "simulator":
         mean, tail = sampled_mean, sampled_tail
     return QAOAResult(tuple(map(float, angles)), mean, tail, counts, best, value, feasible_rate, circuit,

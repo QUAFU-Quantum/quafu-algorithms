@@ -28,12 +28,13 @@ class FidelityKernelResult:
 
 def _feature_angles(samples, bandwidth, name):
     try:
-        source = np.asarray(samples)
-        if source.dtype.kind not in "iuf":
+        # Plain asarray exposes the stored value behind a masked feature.
+        source = np.ma.asarray(samples)
+        if np.ma.is_masked(source) or source.dtype.kind not in "iuf":
             raise ValueError
-        values = source.astype(float)
+        values = np.asarray(source, dtype=float)
     except (TypeError, ValueError, OverflowError) as error:
-        raise ValueError(f"{name} must have shape (n, 2) with finite real values") from error
+        raise ValueError(f"{name} must have shape (n, 2) with finite real values and no masked entries") from error
     if values.ndim != 2 or values.shape[1] != 2 or not np.isfinite(values).all():
         raise ValueError(f"{name} must have shape (n, 2) with finite real values")
     with np.errstate(over="ignore", invalid="ignore"):
@@ -64,11 +65,14 @@ def fidelity_kernel(
     execution order, and a receipt for cloud measurements. Identical rows
     have unit overlap. A self-kernel uses one estimate for both symmetric cells.
     """
-    if (
-        isinstance(bandwidth, (bool, np.bool_)) or not isinstance(bandwidth, Real)
-        or not isfinite(bandwidth) or bandwidth <= 0
-    ):
-        raise ValueError("bandwidth must be positive and finite")
+    try:
+        if isinstance(bandwidth, (bool, np.bool_)) or not isinstance(bandwidth, Real):
+            raise ValueError
+        bandwidth = float(bandwidth)
+        if not isfinite(bandwidth) or bandwidth <= 0:
+            raise ValueError
+    except (TypeError, ValueError, OverflowError) as error:
+        raise ValueError("bandwidth must be positive and finite") from error
     validate_backend(backend)
     if shots is not None and (
         isinstance(shots, (bool, np.bool_)) or not isinstance(shots, Integral) or shots < 1
