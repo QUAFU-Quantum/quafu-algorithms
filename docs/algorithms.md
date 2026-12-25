@@ -1,5 +1,7 @@
 # QUAFU 算法接口索引
 
+[English](algorithms_en.md) · **简体中文**
+
 本页对应当前目录中的源码。按[安装与快速开始](getting-started.md)配置环境。下表的函数和模型都从 `quafu_algorithms` 导入。点击算法名可复制完整示例，点击函数名可查看签名和参数说明。
 
 ## 选择算法
@@ -7,8 +9,8 @@
 | 任务与示例 | 接口和输入 | 读取结果 | 云端运行时的测量 |
 | --- | --- | --- | --- |
 | [VQE](../examples/vqe/page-handoff.md) 求基态能量 | [vqe](../src/quafu_algorithms/algorithms/vqe.py) 接收 Pauli 系数表和试探线路，最右字符对应 q0 | `energy` 与系数同单位，`theta` 为弧度 | 只支持 Baihua 定参，设 `max_rounds=0`，有参数时传 `initial`。每组可共同测量的项一条线路，纯常数无需提交 |
-| [QAOA](../examples/qaoa/page-handoff.md) 最小化二元目标 | [qaoa](../src/quafu_algorithms/algorithms/qaoa.py) 接收 `QUBOProblem`，角度先排全部 γ 再排全部 β | `value`、`cvar`、`feasible_rate` 和最佳可行样本 `best_solution`。未采到可行解时最佳样本和值均为 `None` | 定参传 `initial` 并设 `max_rounds=0`，一条线路。均值和 CVaR 使用全部实收计数 |
-| [量子随机数与公平抽取](../examples/qrng/page-handoff.md) | [qrng](../src/quafu_algorithms/algorithms/qrng.py) 传位数和采样次数 | `counts` 为直方图，`shots` 为实收次数，`ones[0]` 对应最右位 | 一条线路。输入既有计数时见下文 |
+| [QAOA](../examples/qaoa/page-handoff.md) 最小化二元目标 | [qaoa](../src/quafu_algorithms/algorithms/qaoa.py) 接收 `QUBOProblem`，角度先排全部 γ 再排全部 β | 读取均值 `value`、`cvar` 和可行率 `feasible_rate`。未采到可行解时，最佳可行样本 `best_solution` 和对应的目标值 `best_value` 均为 `None` | 定参传 `initial` 并设 `max_rounds=0`，一条线路。均值和 CVaR 使用全部实收计数 |
+| [量子随机数与公平抽取](../examples/qrng/page-handoff.md) | [qrng](../src/quafu_algorithms/algorithms/qrng.py) 传位数和采样次数 | `counts` 为直方图，`shots` 为实收次数，`ones[0]` 为实收结果中最右位是 1 的比例 | 一条线路。输入既有计数时见下文 |
 | [Grover 自适应搜索](../examples/grover_adaptive/page-handoff.md) | [grover_adaptive_search](../src/quafu_algorithms/algorithms/grover_adaptive.py) 传长度为 2 的正整数次幂的得分表，分数越低越好 | `index`、`score`、`rounds`。显式给门槛且未抽到改进时，前两项为 `None` | 每个测量轮次单独提交。自适应模式无更优候选时提前结束。同时指定 `iterations` 和 `max_rounds` 可做固定迭代诊断 |
 | [量子核方法](../examples/quantum_kernel/page-handoff.md) 计算样本相似度 | [fidelity_kernel](../src/quafu_algorithms/algorithms/quantum_kernel.py) 两组二维特征，形状为 `(n, 2)`、`(m, 2)` | `kernel_matrix` 形状为 `(n, m)`，`measured_pairs` 列出采样位置 | 每个需测的样本对一条线路。相同样本直接填 1，自核矩阵对称项复用 |
 | [最大似然振幅估计](../examples/amplitude_estimation/page-handoff.md) | [amplitude_estimation](../src/quafu_algorithms/algorithms/amplitude_estimation.py) 传态制备线路、目标位及有序的幂次，正幂还需相应放大线路 | `amplitude` 为目标位读到 1 的估计概率，`hits` 和 `shots` 按输入顺序逐组返回 | 每个幂次一条线路。已有计数可离线拟合 |

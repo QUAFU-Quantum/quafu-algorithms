@@ -16,7 +16,8 @@ PAGES = (
     "vqe", "qaoa", "qrng", "grover_adaptive", "quantum_kernel",
     "amplitude_estimation", "vqc", "qcbm", "deutsch",
 )
-INTRO_DOCS = ("README.md", "README_zh.md", "docs/pypi.md", "docs/getting-started.md")
+GUIDE_NAMES = ("getting-started.md", "getting-started_en.md")
+INTRO_DOCS = ("README.md", "README_zh.md", "docs/pypi.md") + tuple(f"docs/{name}" for name in GUIDE_NAMES)
 BLOCK = re.compile(
     r"^<!-- page-check: (simulator|replay)((?: [^\s]+)*) -->[ \t]*\n(?:[ \t]*\n)*"
     r"```python\n(.*?)\n```[ \t]*\n(?:[ \t]*\n)*```text\n(.*?)\n```[ \t]*$",
@@ -51,7 +52,7 @@ def compare_output(label, actual, expected):
 def check_page(path, env, *, required="simulator"):
     markdown = path.read_text(encoding="utf-8")
     # Never execute the documented cloud example as part of offline verification.
-    if path.name == "getting-started.md":
+    if path.name in GUIDE_NAMES:
         markdown, count = re.subn(
             r"^<!-- cloud-example -->\n```python\n.*?\n```[ \t]*$", "", markdown,
             flags=re.MULTILINE | re.DOTALL,

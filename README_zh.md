@@ -8,6 +8,8 @@
 
 QUAFU 算法包让你用 Python 在本地或 [QUAFU](https://quafu.com.cn) 平台上运行量子算法。算法包使用 Qiskit 构建和模拟线路。安装可选的 QUAFU SDK 后，还可以向云端模拟器或真机提交任务并读取结果。
 
+[安装与快速开始](docs/getting-started.md) · [算法接口索引](docs/algorithms.md)
+
 ## 安装
 
 支持 Python 3.9 至 3.13。只需本地模拟时，在虚拟环境中从 [PyPI](https://pypi.org/project/quafu-algorithms/) 安装算法包。
@@ -58,7 +60,7 @@ print(result.kernel_matrix.round(4).tolist())
 - [量子线路玻恩机（QCBM）](https://github.com/QUAFU-Quantum/quafu-algorithms/blob/main/examples/qcbm/page-handoff.md) — 从两地的合成降雨记录中学习联合分布，再抽样生成两地的降雨情况。
 - [最大似然振幅估计](https://github.com/QUAFU-Quantum/quafu-algorithms/blob/main/examples/amplitude_estimation/page-handoff.md) — 估计欧式看涨期权到期收益的未折现期望值。
 
-[安装与快速开始](docs/getting-started.md) · [算法接口](https://github.com/QUAFU-Quantum/quafu-algorithms/blob/main/docs/algorithms.md) · [Baihua 真机测量记录](https://github.com/QUAFU-Quantum/quafu-algorithms/blob/main/examples/first-batch-baihua-public-records.md) · [全部示例](https://github.com/QUAFU-Quantum/quafu-algorithms/tree/main/examples) · [发行说明](docs/release-notes.md)
+[Baihua 真机测量记录](https://github.com/QUAFU-Quantum/quafu-algorithms/blob/main/examples/first-batch-baihua-public-records.md) · [全部示例](https://github.com/QUAFU-Quantum/quafu-algorithms/tree/main/examples) · [发行说明](docs/release-notes.md)
 
 ## 开发与测试
 

@@ -19,23 +19,25 @@ spec.loader.exec_module(handoffs)
 class PageExampleTests(unittest.TestCase):
     def test_all_intro_docs_and_algorithm_folders_are_checked(self):
         self.assertCountEqual(
-            handoffs.INTRO_DOCS, ("README.md", "README_zh.md", "docs/pypi.md", "docs/getting-started.md")
+            handoffs.INTRO_DOCS,
+            ("README.md", "README_zh.md", "docs/pypi.md", "docs/getting-started.md", "docs/getting-started_en.md"),
         )
         pages = [page.parent.name for page in EXAMPLES.glob("*/page-handoff.md")]
         self.assertCountEqual(handoffs.PAGES, pages)
 
     def test_quickstart_never_executes_the_device_block(self):
-        page = EXAMPLES.parent / "docs/getting-started.md"
         code = []
 
         def capture(script, cwd, env, label):
             code.append(script.read_text(encoding="utf-8"))
             return "[[1.0, 0.3178]]\n"
 
-        with patch.object(handoffs, "run_example", side_effect=capture):
-            self.assertEqual(handoffs.check_page(page, {}), ["simulator"])
-        self.assertEqual(len(code), 1)
-        self.assertNotIn("Baihua", code[0])
+        for name in handoffs.GUIDE_NAMES:
+            with self.subTest(guide=name), patch.object(handoffs, "run_example", side_effect=capture):
+                code.clear()
+                self.assertEqual(handoffs.check_page(EXAMPLES.parent / "docs" / name, {}), ["simulator"])
+                self.assertEqual(len(code), 1)
+                self.assertNotIn("Baihua", code[0])
 
     def test_default_script_cannot_drift_from_the_copy_block(self):
         page = EXAMPLES / "grover_adaptive/page-handoff.md"

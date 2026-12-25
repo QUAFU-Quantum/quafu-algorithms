@@ -1,12 +1,14 @@
 # QUAFU Algorithms
 
-**English** · [简体中文](https://github.com/QUAFU-Quantum/quafu-algorithms/blob/main/README_zh.md)
+**English** · [简体中文](README_zh.md)
 
 [![PyPI](https://img.shields.io/pypi/v/quafu-algorithms.svg)](https://pypi.org/project/quafu-algorithms/)
 [![Tests](https://github.com/QUAFU-Quantum/quafu-algorithms/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/QUAFU-Quantum/quafu-algorithms/actions/workflows/test.yml)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/QUAFU-Quantum/quafu-algorithms/blob/main/LICENSE)
 
 QUAFU Algorithms is a Python library for running quantum algorithms locally and on [QUAFU](https://quafu.com.cn). It uses Qiskit to build and simulate circuits. The optional QUAFU SDK submits jobs to the cloud simulator or quantum hardware and retrieves the results.
+
+[Installation and quick start](docs/getting-started_en.md) · [API reference](docs/algorithms_en.md)
 
 ## Installation
 
@@ -58,7 +60,7 @@ The following examples include Python code and expected output. The guides are i
 - [Quantum circuit Born machine (QCBM)](https://github.com/QUAFU-Quantum/quafu-algorithms/blob/main/examples/qcbm/page-handoff.md) — Learn a joint distribution from synthetic rainfall records and sample rainfall at two sites.
 - [Maximum likelihood amplitude estimation](https://github.com/QUAFU-Quantum/quafu-algorithms/blob/main/examples/amplitude_estimation/page-handoff.md) — Estimate the expected payoff of a European call option before discounting.
 
-[Getting started](https://github.com/QUAFU-Quantum/quafu-algorithms/blob/main/docs/getting-started.md) · [API reference](https://github.com/QUAFU-Quantum/quafu-algorithms/blob/main/docs/algorithms.md) · [Baihua measurement records](https://github.com/QUAFU-Quantum/quafu-algorithms/blob/main/examples/first-batch-baihua-public-records.md) · [All examples](https://github.com/QUAFU-Quantum/quafu-algorithms/tree/main/examples) · [Release notes](docs/release-notes.md)
+[Baihua measurement records](https://github.com/QUAFU-Quantum/quafu-algorithms/blob/main/examples/first-batch-baihua-public-records.md) · [All examples](https://github.com/QUAFU-Quantum/quafu-algorithms/tree/main/examples) · [Release notes](docs/release-notes.md)
 
 ## Development
 
@@ -70,7 +72,7 @@ python -m pip check
 python -I -B -X utf8 -m unittest discover -s tests
 ```
 
-To reproduce the documented results, follow the [environment setup instructions](https://github.com/QUAFU-Quantum/quafu-algorithms/blob/main/docs/getting-started.md#复现页面输出) for the reference environment. The offline checks run the examples and recompute results from recorded counts without submitting new jobs.
+To reproduce the documented results, follow the [environment setup instructions](docs/getting-started_en.md#reproduce-example-output) for the reference environment. The offline checks run the examples and recompute results from recorded counts without submitting new jobs.
 
 ## License
 
