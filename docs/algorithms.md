@@ -1,6 +1,6 @@
 # QUAFU 算法接口索引
 
-适用版本为 `quafu-algorithms 0.1.0`。从 [安装与快速开始](getting-started.md) 配置环境。下表的函数和模型都从 `quafu_algorithms` 导入。点击算法名可复制完整示例，点击函数名可查看签名和参数说明。
+适用版本为 `quafu-algorithms 0.1.0.post1`。从 [安装与快速开始](getting-started.md) 配置环境。下表的函数和模型都从 `quafu_algorithms` 导入。点击算法名可复制完整示例，点击函数名可查看签名和参数说明。
 
 ## 选择算法
 

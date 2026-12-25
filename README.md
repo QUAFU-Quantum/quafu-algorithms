@@ -1,34 +1,40 @@
-# QUAFU 算法包
+# QUAFU Algorithms
 
-面向 [QUAFU](https://quafu.com.cn) 的 Python 量子算法库。使用 Qiskit 构建线路并执行本地模拟，通过 QUAFU SDK 提交真机任务和读取结果。
+**English** · [简体中文](https://github.com/QUAFU-Quantum/quafu-algorithms/blob/v0.1.0.post1/README_zh.md)
 
-## 安装
+[![PyPI](https://img.shields.io/pypi/v/quafu-algorithms.svg)](https://pypi.org/project/quafu-algorithms/)
+[![Tests](https://github.com/QUAFU-Quantum/quafu-algorithms/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/QUAFU-Quantum/quafu-algorithms/actions/workflows/test.yml)
+[![License](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/QUAFU-Quantum/quafu-algorithms/blob/v0.1.0.post1/LICENSE)
 
-支持 Python 3.9 至 3.13。要复现官网示例的输出，建议使用 Windows x64 和 CPython 3.11.0。[安装与快速开始](https://github.com/QUAFU-Quantum/quafu-algorithms/blob/v0.1.0/docs/getting-started.md) · [九项算法接口](https://github.com/QUAFU-Quantum/quafu-algorithms/blob/v0.1.0/docs/algorithms.md)
+QUAFU Algorithms is a Python library for running quantum algorithms locally and on [QUAFU](https://quafu.com.cn). It uses Qiskit to build and simulate circuits. The optional QUAFU SDK submits jobs to the cloud simulator or quantum hardware and retrieves the results.
 
-以下 PyPI 命令适用于 0.1.0 发布后。基础安装包含本地模拟所需的依赖。
+## Installation
 
-```sh
-python -m pip install "quafu-algorithms==0.1.0"
-```
-
-通过 QUAFU 云端模拟器或真机运行时，安装带有 QUAFU SDK 的版本。
+QUAFU Algorithms supports Python 3.9–3.13. For local simulation, install the package from [PyPI](https://pypi.org/project/quafu-algorithms/0.1.0.post1/) in a virtual environment.
 
 ```sh
-python -m pip install "quafu-algorithms[quafu]==0.1.0"
+python -m pip install "quafu-algorithms==0.1.0.post1"
 ```
 
-已有源码时，在含 `pyproject.toml` 的目录执行 `python -m pip install .`，需要云端执行时用 `python -m pip install ".[quafu]"`。
+### Optional QUAFU SDK
 
-## 使用示例
+For cloud simulation or hardware access, use the following command instead. It installs both the algorithm library and the SDK.
 
-计算一个样本与两个参考样本的相似度。默认的 `backend="simulator"` 在本地运行，无需账号。
+```sh
+python -m pip install "quafu-algorithms[quafu]==0.1.0.post1"
+```
+
+## Getting started
+
+Compute the quantum kernel between one sample and two reference samples. The default backend runs locally without a QUAFU account.
 
 <!-- page-check: simulator -->
 ```python
 from quafu_algorithms import fidelity_kernel
 
-result = fidelity_kernel([[0.0, 0.0]], [[0.0, 0.0], [0.3, 0.6]])
+sample = [[0.0, 0.0]]
+references = [[0.0, 0.0], [0.3, 0.6]]
+result = fidelity_kernel(sample, references)
 print(result.kernel_matrix.round(4).tolist())
 ```
 
@@ -36,23 +42,27 @@ print(result.kernel_matrix.round(4).tolist())
 [[1.0, 0.3178]]
 ```
 
-云端执行前，请在同一环境运行 `quafu login`。在上例的函数调用中加入 `backend="Baihua", shots=1024, timeout=180`，会为不同的样本对提交新测量并读取结果。设备可用性取决于算法和账号权限。[查看真机调用](https://github.com/QUAFU-Quantum/quafu-algorithms/blob/v0.1.0/docs/getting-started.md#在-quafu-真机上运行)
+Each column corresponds to one reference sample. The first reference matches the input exactly, so its kernel value is 1. The second has a kernel value of about 0.3178.
 
-## 算法与示例
+To use quantum hardware, run `quafu login` in the environment with the SDK installed. Choose a device that supports the circuit and that your account can access.
 
-包内包含九项算法。官网首批五项的完整示例如下。
+For example, add `backend="Baihua", shots=1024, timeout=180` to the function call. The first pair requires no measurement. The function submits a new job for the second pair and waits for the result.
 
-- [Grover 自适应搜索](https://github.com/QUAFU-Quantum/quafu-algorithms/blob/v0.1.0/examples/grover_adaptive/page-handoff.md)
-- [量子核方法](https://github.com/QUAFU-Quantum/quafu-algorithms/blob/v0.1.0/examples/quantum_kernel/page-handoff.md)
-- [变分量子分类器（VQC）](https://github.com/QUAFU-Quantum/quafu-algorithms/blob/v0.1.0/examples/vqc/page-handoff.md)
-- [量子线路玻恩机（QCBM）](https://github.com/QUAFU-Quantum/quafu-algorithms/blob/v0.1.0/examples/qcbm/page-handoff.md)
-- [最大似然振幅估计](https://github.com/QUAFU-Quantum/quafu-algorithms/blob/v0.1.0/examples/amplitude_estimation/page-handoff.md)
+## Examples
 
-另外四项为 VQE、QAOA、量子随机数与公平抽取、Deutsch。 [首批真机实验记录](https://github.com/QUAFU-Quantum/quafu-algorithms/blob/v0.1.0/examples/first-batch-baihua-public-records.md) · [示例目录](https://github.com/QUAFU-Quantum/quafu-algorithms/tree/v0.1.0/examples)
+The following examples include Python code and expected output. The guides are in Chinese.
 
-## 开发与测试
+- [Grover adaptive search](https://github.com/QUAFU-Quantum/quafu-algorithms/blob/v0.1.0.post1/examples/grover_adaptive/page-handoff.md) — Choose the most valuable cargo that fits a weight limit.
+- [Quantum kernels](https://github.com/QUAFU-Quantum/quafu-algorithms/blob/v0.1.0.post1/examples/quantum_kernel/page-handoff.md) — Compare exact and sampled kernel values on the two-moons dataset.
+- [Variational quantum classifier (VQC)](https://github.com/QUAFU-Quantum/quafu-algorithms/blob/v0.1.0.post1/examples/vqc/page-handoff.md) — Train a classifier on synthetic inspection data and predict the class of a new sample.
+- [Quantum circuit Born machine (QCBM)](https://github.com/QUAFU-Quantum/quafu-algorithms/blob/v0.1.0.post1/examples/qcbm/page-handoff.md) — Learn a joint distribution from synthetic rainfall records and sample rainfall at two sites.
+- [Maximum likelihood amplitude estimation](https://github.com/QUAFU-Quantum/quafu-algorithms/blob/v0.1.0.post1/examples/amplitude_estimation/page-handoff.md) — Estimate the expected payoff of a European call option before discounting.
 
-在仓库根目录从源码安装并运行测试。
+[Getting started](https://github.com/QUAFU-Quantum/quafu-algorithms/blob/v0.1.0.post1/docs/getting-started.md) · [API reference](https://github.com/QUAFU-Quantum/quafu-algorithms/blob/v0.1.0.post1/docs/algorithms.md) · [Baihua measurement records](https://github.com/QUAFU-Quantum/quafu-algorithms/blob/v0.1.0.post1/examples/first-batch-baihua-public-records.md) · [All examples](https://github.com/QUAFU-Quantum/quafu-algorithms/tree/v0.1.0.post1/examples)
+
+## Development
+
+From the repository root, install the package and run the tests.
 
 ```sh
 python -m pip install .
@@ -60,19 +70,8 @@ python -m pip check
 python -I -B -X utf8 -m unittest discover -s tests
 ```
 
-测试 SDK 提交与回执处理时，可在单独环境运行 `python -m pip install ".[quafu]"`，测试使用模拟响应。
+To reproduce the documented results, follow the [environment setup instructions](https://github.com/QUAFU-Quantum/quafu-algorithms/blob/v0.1.0.post1/docs/getting-started.md#复现页面输出) for Windows x64 and CPython 3.11.0. The offline checks run the examples and recompute results from recorded counts without submitting new jobs.
 
-### 复现页面输出
+## License
 
-逐字核对页面输出时，使用 **Windows x64 和 CPython 3.11.0**。在全新虚拟环境中按约束文件做基础安装，再从 0.1.0 仓库根目录运行检查。检查涵盖九项模拟代码、快速开始和五组历史计数复算，不会提交云端任务。
-
-```sh
-python -m pip install --constraint tests/constraints-page-examples.txt .
-python -I -B -X utf8 examples/check_page_handoffs.py
-```
-
-Python 或数值依赖的版本不同时，部分采样计数和由计数计算的指标可能略有差异。 [创建复现环境](https://github.com/QUAFU-Quantum/quafu-algorithms/blob/v0.1.0/docs/getting-started.md#复现页面输出)
-
-## 许可
-
-[MIT](https://github.com/QUAFU-Quantum/quafu-algorithms/blob/v0.1.0/LICENSE)
+QUAFU Algorithms is available under the [MIT License](https://github.com/QUAFU-Quantum/quafu-algorithms/blob/v0.1.0.post1/LICENSE).
