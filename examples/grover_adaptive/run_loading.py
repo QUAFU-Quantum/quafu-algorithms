@@ -15,17 +15,18 @@ def main():
     scores = np.where(loads @ weights <= capacity, -(loads @ values), 1)
 
     result = grover_adaptive_search(scores, max_failures=8, rng=np.random.default_rng(2))
-    print("候选编号", result.index)
-    print("装载方案（按货物顺序）", loads[result.index].tolist())
-    print("候选得分", result.score)
-    print("门槛记录", result.thresholds)
+    print(f"候选编号：{result.index}")
+    print(f"装载方案：{loads[result.index].tolist()}")
+    print(f"候选得分：{result.score:.1f}")
+    print(f"门槛记录：{list(result.thresholds)}")
 
     # The best single item scores -6. Only loading the first two items improves it.
     check = grover_adaptive_search(
-        scores, threshold=-6, iterations=2, max_rounds=1, rng=np.random.default_rng(2),
+        scores, shots=1024, threshold=-6, iterations=2, max_rounds=1, rng=np.random.default_rng(2),
     )
     (round_,) = check.rounds
-    print(f"固定门槛 −6 的本地实收 {round_.shots_returned}，命中 {round_.hits}，命中率 {round_.hit_rate:.2%}")
+    print(f"固定门槛：{round_.threshold:g}，Grover 迭代：{round_.iterations} 次")
+    print(f"本地实收：{round_.shots_returned}，命中：{round_.hits}，命中率：{round_.hit_rate:.2%}")
 
 
 if __name__ == "__main__":

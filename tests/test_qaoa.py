@@ -178,6 +178,52 @@ class QAOATests(unittest.TestCase):
         with self.assertRaises(ValueError):
             QUBOProblem.from_maxcut(2, [(7, 7, float("nan"))])
 
+    def test_qubo_mapping_preserves_coefficients_and_variable_order(self):
+        expected = QUBOProblem(2, linear=[-5, 0])
+        for linear in ({0: -5, 1: 0}, {1: 0, 0: -5}, {0: -5}, [(0, -5)], {0: -5}.items()):
+            with self.subTest(linear=linear):
+                problem = QUBOProblem(2, linear=linear)
+                self.assertEqual(problem, expected)
+                result = qaoa(problem, initial=(0, 0), max_rounds=0, shots=128, seed=5)
+                self.assertEqual(result.best_value, -5)
+                self.assertAlmostEqual(result.value, -2.5, places=12)
+
+    def test_qubo_quadratic_mapping_combines_transposed_and_diagonal_terms(self):
+        problem = QUBOProblem(2, linear={0: -5}, quadratic={(1, 0): 2, (0, 1): 1, (1, 1): 3})
+        self.assertEqual(problem, QUBOProblem(2, linear=[-5, 3], quadratic=[(0, 1, 3)]))
+        np.testing.assert_array_equal(energy_vector(problem), [0, -5, 3, 1])
+        for invalid in ({1: 4}, {(0, 1, 2): 4}, {(0, 2): 1}, {(1, 1): np.nan}):
+            with self.subTest(quadratic=invalid), self.assertRaises(ValueError):
+                QUBOProblem(2, quadratic=invalid)
+
+    def test_qubo_rejects_unordered_vectors(self):
+        with self.assertRaises(ValueError):
+            QUBOProblem(2, linear={-5, 0})
+        problem = QUBOProblem(2, linear=[-5, 0])
+        result = qaoa(problem, initial=(0, 0), max_rounds=0, seed=1)
+        for values in ({0, 1}, {0: 1, 1: 0}):
+            with self.subTest(values=values):
+                with self.assertRaises(ValueError):
+                    problem.energy(values)
+                with self.assertRaises(ValueError):
+                    result.probability(values)
+                with self.assertRaises(ValueError), patch("quafu_algorithms.algorithms.qaoa.run_counts") as run:
+                    qaoa(problem, initial=(0, 0), max_rounds=0, cardinality=1,
+                         feasible_initial=values, backend="Baihua")
+                run.assert_not_called()
+
+    def test_feasible_rate_uses_integer_returned_shots(self):
+        # Adding the rounded fractions for these 15 shots previously exceeded one.
+        counts = dict(zip((format(i, "04b") for i in range(10)), (3, 2, 2, 1, 1, 1, 2, 1, 1, 1)))
+        record = {"job_id": "fake", "groups": [{"task_id": "line"}]}
+        for cardinality, feasible in ((None, 15), (1, 6), (4, 0)):
+            with self.subTest(cardinality=cardinality), patch(
+                "quafu_algorithms.algorithms.qaoa.run_counts", return_value=((counts,), record)
+            ):
+                result = qaoa(self.ring, initial=(0, 0), max_rounds=0, backend="Baihua",
+                              cardinality=cardinality, shots=16)
+                self.assertEqual(result.feasible_rate, feasible / 15)
+
     def test_narrow_binary_arrays_do_not_round_qubo_coefficients(self):
         for problem in (QUBOProblem(2, linear=(2049, -2048)),
                         QUBOProblem(2, linear=(0, -2048), quadratic=((0, 1, 2049),))):

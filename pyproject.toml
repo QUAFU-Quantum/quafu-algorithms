@@ -4,9 +4,9 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "quafu-algorithms"
-version = "0.1.0.post1"
+version = "0.1.1"
 description = "Quantum algorithms for local simulation and QUAFU evaluation"
-readme = "README.md"
+readme = "docs/pypi.md"
 requires-python = ">=3.9,<3.14"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -23,9 +23,9 @@ dependencies = [
 quafu = ["quafu-sdk>=0.3.0,<0.4"]
 
 [project.urls]
-Documentation = "https://github.com/QUAFU-Quantum/quafu-algorithms/blob/v0.1.0.post1/docs/getting-started.md"
-"API Reference" = "https://github.com/QUAFU-Quantum/quafu-algorithms/blob/v0.1.0.post1/docs/algorithms.md"
-"Source Code" = "https://github.com/QUAFU-Quantum/quafu-algorithms/tree/v0.1.0.post1"
+Documentation = "https://github.com/QUAFU-Quantum/quafu-algorithms/blob/v0.1.1/docs/getting-started.md"
+"API Reference" = "https://github.com/QUAFU-Quantum/quafu-algorithms/blob/v0.1.1/docs/algorithms.md"
+"Source Code" = "https://github.com/QUAFU-Quantum/quafu-algorithms/tree/v0.1.1"
 "Issue Tracker" = "https://github.com/QUAFU-Quantum/quafu-algorithms/issues"
 "Release Notes" = "https://github.com/QUAFU-Quantum/quafu-algorithms/releases"
 

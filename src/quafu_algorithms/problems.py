@@ -1,6 +1,7 @@
 """Problem representations shared by the package's optimization interfaces."""
 
 from collections import defaultdict
+from collections.abc import Mapping, Set
 from dataclasses import dataclass
 from fractions import Fraction
 from math import fsum, isfinite
@@ -43,9 +44,44 @@ def _variable_index(value, size):
     return int(value)
 
 
+def _ordered_values(values):
+    if isinstance(values, (Mapping, Set, str, bytes, bytearray)):
+        raise ValueError("Provide an ordered sequence of values")
+    try:
+        return tuple(values)
+    except TypeError as error:
+        raise ValueError("Provide an ordered sequence of values") from error
+
+
+def _linear_terms(terms, size):
+    # Iterating a mapping yields variable indices, never the dense weights.
+    if isinstance(terms, Mapping):
+        return terms.items()
+    entries = tuple(terms)
+    if not entries or not isinstance(entries[0], Real):
+        return entries
+    if isinstance(terms, (Set, bytes, bytearray)) or len(entries) != size:
+        raise ValueError("A dense linear QUBO vector needs num_variables ordered coefficients")
+    return enumerate(entries)
+
+
+def _quadratic_terms(terms):
+    if isinstance(terms, Mapping):
+        for pair, weight in terms.items():
+            if not isinstance(pair, tuple) or len(pair) != 2:
+                raise ValueError("Quadratic QUBO keys must be (i, j) pairs")
+            yield pair[0], pair[1], weight
+    else:
+        yield from terms
+
+
 @dataclass(frozen=True)
 class QUBOProblem:
-    """Minimize offset + sum(h[i]*x[i]) + sum(J[i,j]*x[i]*x[j]) over binary x."""
+    """Minimize offset + sum(h[i]*x[i]) + sum(J[i,j]*x[i]*x[j]) over binary x.
+
+    Linear terms accept an ordered vector of weights, (i, weight) pairs or
+    {i: weight}. Quadratic terms accept (i, j, weight) triples or {(i, j): weight}.
+    """
 
     num_variables: int
     quadratic: tuple = ()
@@ -56,15 +92,11 @@ class QUBOProblem:
         size = _variable_count(self.num_variables)
         linear = defaultdict(list)
         quadratic = defaultdict(list)
-        # Match the SDK's terms format, which also accepts a dense linear vector.
-        linear_terms = tuple(self.linear)
-        if linear_terms and isinstance(linear_terms[0], Real):
-            if len(linear_terms) != size:
-                raise ValueError("A dense linear QUBO vector needs num_variables coefficients")
-            linear_terms = tuple(enumerate(linear_terms))
-        for vertex, weight in linear_terms:
+        for term in _linear_terms(self.linear, size):
+            vertex, weight = _ordered_values(term)
             linear[_variable_index(vertex, size)].append(_weight(weight))
-        for left, right, weight in self.quadratic:
+        for term in _quadratic_terms(self.quadratic):
+            left, right, weight = _ordered_values(term)
             first, second = sorted((_variable_index(left, size), _variable_index(right, size)))
             if first == second:
                 linear[first].append(_weight(weight))
@@ -78,7 +110,7 @@ class QUBOProblem:
         object.__setattr__(self, "offset", _weight(self.offset))
 
     def energy(self, values):
-        bits = tuple(values)
+        bits = _ordered_values(values)
         if len(bits) != self.num_variables or any(bit not in (0, 1) for bit in bits):
             raise ValueError("Provide one binary value per QUBO variable")
         # Select active coefficients without casting them to the input bits' dtype.

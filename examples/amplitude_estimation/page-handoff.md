@@ -12,8 +12,6 @@
 python -X utf8 examples/amplitude_estimation/run_amplitude_estimation.py
 ```
 
-脚本最后还用公开的 Baihua 聚合计数离线复算一组结果。输出中 `Simulator` 对应模拟，`Baihua replay` 对应历史计数复算。
-
 <!-- page-check: simulator -->
 ```python
 import numpy as np
@@ -72,4 +70,8 @@ Grover 次数：(0, 1, 2)
 
 ## 真机实验记录
 
-[查看公开实验记录和离线复算](../first-batch-baihua-public-records.md)。
+如需复算 [Baihua 三条线路的历史计数](../first-batch-baihua-public-records.md)，请单独运行以下命令。它只做离线拟合，无需登录，也不会提交新任务。
+
+```sh
+python -X utf8 examples/amplitude_estimation/run_amplitude_estimation.py --replay
+```

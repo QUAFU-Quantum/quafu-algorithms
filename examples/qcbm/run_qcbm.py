@@ -20,10 +20,12 @@ def main():
     fit = qcbm(target, mode="train")
     # 两个后端采样时都用拟合后的原始角度。固定种子只用于本地模拟。
     measured = qcbm(fit.model, mode="sample", backend=args.backend, shots=1024, seed=7, timeout=600)
-    print("Angles:", tuple(round(angle, 4) for angle in fit.model.angles))
-    print("Ideal probabilities:", {bits: round(p, 6) for bits, p in fit.probabilities.items()})
-    print("Counts:", measured.counts)
-    print(f"Actual shots: {measured.shots_returned}; TVD: {measured.tvd:.4f}")
+    ideal = {bits: round(p, 4) for bits, p in fit.probabilities.items()}
+    label = "模拟" if args.backend == "simulator" else args.backend
+    print(f"线路角度：{tuple(round(angle, 4) for angle in fit.model.angles)}")
+    print(f"理想概率：{ideal}")
+    print(f"{label}计数：{measured.counts}")
+    print(f"实收 {measured.shots_returned} 次，TVD = {measured.tvd:.4f}")
 
 
 if __name__ == "__main__":

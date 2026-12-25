@@ -2,7 +2,9 @@
 
 import unittest
 from math import pi
+from unittest.mock import patch
 
+import numpy as np
 from qiskit import QuantumCircuit
 from qiskit.circuit import Parameter
 from qiskit.quantum_info import Statevector
@@ -16,6 +18,22 @@ from quafu_algorithms.implementations.qiskit.vqe_measurements import (
 
 
 class VQESampleTests(unittest.TestCase):
+    def test_missing_angle_fails_before_optimization_or_submission(self):
+        ansatz = QuantumCircuit(1)
+        ansatz.ry(Parameter("angle"), 0)
+        for stored in (0.0, pi):
+            initial = np.ma.array([stored], mask=[True])
+            for backend, rounds in (("simulator", 0), ("simulator", 10), ("Baihua", 0)):
+                with self.subTest(stored=stored, backend=backend, rounds=rounds), patch(
+                    "quafu_algorithms.implementations.qiskit.vqe.sample_quafu"
+                ) as sample:
+                    with self.assertRaisesRegex(ValueError, "masked"):
+                        vqe({"Z": 1}, ansatz, initial=initial, backend=backend, max_rounds=rounds)
+                    sample.assert_not_called()
+            initial.mask = False
+            expected = 1.0 if stored == 0 else -1.0
+            self.assertAlmostEqual(vqe({"Z": 1}, ansatz, initial=initial, max_rounds=0).energy, expected)
+
     def test_finite_pauli_energies_survive_scaling_and_cancellation(self):
         cases = (
             ({"Z": 1e308}, 1e308),

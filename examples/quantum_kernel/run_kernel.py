@@ -14,15 +14,16 @@ def main():
         [0.9687867483326984, 3.157607252959812],
         [1.3284344595871562, 1.3428976653603335],
     ])
-    exact = fidelity_kernel(query, reference, bandwidth=0.5)
+    bandwidth = 0.5
+    exact = fidelity_kernel(query, reference, bandwidth=bandwidth)
     # Keep the feature map fixed and use one reproducible stream for both sampled matrices.
     rng = np.random.default_rng(2)
-    sampled_reference = fidelity_kernel(reference, reference, bandwidth=0.5, shots=1024, rng=rng)
-    sampled_query = fidelity_kernel(query, reference, bandwidth=0.5, shots=1024, rng=rng)
+    sampled_reference = fidelity_kernel(reference, reference, bandwidth=bandwidth, shots=1024, rng=rng)
+    sampled_query = fidelity_kernel(query, reference, bandwidth=bandwidth, shots=1024, rng=rng)
 
-    print("精确的查询到参考核矩阵", exact.kernel_matrix.round(4).tolist())
-    print("采样的参考核矩阵", sampled_reference.kernel_matrix.round(4).tolist())
-    print("采样的查询到参考核矩阵", sampled_query.kernel_matrix.round(4).tolist())
+    print(f"精确查询核矩阵：{exact.kernel_matrix.round(4).tolist()}")
+    print(f"采样参考核矩阵：{sampled_reference.kernel_matrix.round(4).tolist()}")
+    print(f"采样查询核矩阵：{sampled_query.kernel_matrix.round(4).tolist()}")
 
 
 if __name__ == "__main__":

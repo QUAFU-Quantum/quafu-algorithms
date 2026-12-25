@@ -14,9 +14,10 @@ from qiskit import QuantumCircuit, qasm2
 from _offline_transport import OfflineTransport, reject_network
 
 from quafu_algorithms import (
-    AlgorithmExecutionError, QCBMModel, QUBOProblem, VQCModel, amplitude_estimation,
+    AlgorithmExecutionError, QCBMModel, QUBOProblem, VQCModel, VQEExecutionError, amplitude_estimation,
     deutsch, fidelity_kernel, grover_adaptive_search, qaoa, qcbm, qrng, vqc, vqe,
 )
+from quafu_algorithms.algorithms.vqe import _collect_baihua_energy
 
 
 BACKEND = "Baihua"
@@ -293,6 +294,38 @@ class CloudErrorContractTests(unittest.TestCase):
                 result = qrng(2, backend=BACKEND, shots=1024, timeout=1)
                 self.assertEqual(result.shots, 1008)
                 self.assertEqual(set(transport.jobs), {result.record["job_id"]})
+
+    def test_vqe_lookup_timeout_keeps_sdk_error_without_resubmission(self):
+        sdk = _sdk()
+        timeout = SDKTimeout("previous-job")
+        sdk.job.side_effect = timeout
+        with patch("quafu_algorithms.execution.quafu._sdk", return_value=sdk), \
+                self.assertRaises(SDKTimeout) as failed:
+            _collect_baihua_energy({"Z": 1}, _rotation(0.1), job_id=timeout.job_id, timeout=1)
+        self.assertIs(failed.exception, timeout)
+        sdk.job.assert_called_once_with(timeout.job_id)
+        sdk.submit.assert_not_called()
+
+    def test_vqe_sdk_lookup_outage_keeps_original_job_id_and_error(self):
+        with self._sdk_with_edited_receipt(lambda _: None) as transport:
+            import quafu
+            from quafu import client as client_module
+            from quafu.transport import Response
+
+            def unavailable(method, url, *args):
+                self.assertEqual(method, "GET")
+                self.assertEqual(urlsplit(url).path, "/api/v1/jobs/previous-job/status")
+                return Response(503, {}, b'{"message":"offline outage"}')
+
+            with patch.object(client_module.Client(), "_backoff", return_value=None), \
+                    patch.object(transport, "request", side_effect=unavailable), \
+                    self.assertRaises(VQEExecutionError) as failed:
+                _collect_baihua_energy({"Z": 1}, _rotation(0.1), job_id="previous-job", timeout=1)
+            self.assertIsInstance(failed.exception.__cause__, quafu.ServerUnavailable)
+            self.assertEqual(failed.exception.job_id, "previous-job")
+            self.assertEqual(failed.exception.record["job_id"], "previous-job")
+            self.assertEqual(failed.exception.record["groups"], [])
+            self.assertEqual(transport.jobs, {})
 
     def test_sdk_batch_read_interruption_can_recover_the_same_job(self):
         try:

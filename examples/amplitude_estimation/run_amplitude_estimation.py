@@ -1,10 +1,11 @@
 """Run the eight-price European call example with the installed MLAE API.
 
 This script supplies the option parameters, state preparation, and payoff
-decoding. It reports the simulator fit and interval, then fits archived
-Baihua flag counts offline. Both estimates use the ideal Grover model.
+decoding. The default run reports the simulator fit and interval. Pass
+--replay to fit archived Baihua flag counts offline instead.
 """
 
+import argparse
 from math import pi, sin
 
 import numpy as np
@@ -26,16 +27,11 @@ def decode_payoff(probability, scale, payoff_max):
     return payoff_max * (0.5 + (probability - 0.5) / scale)
 
 
-def print_payoff(label, probability, scale, payoff_max):
-    try:
-        payoff = decode_payoff(probability, scale, payoff_max)
-    except ValueError as exc:
-        print(f"{label} {exc}")
-    else:
-        print(f"{label} probability {probability:.5f}, payoff estimate {payoff:.4f}")
-
-
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--replay", action="store_true", help="Fit the public Baihua counts offline")
+    args = parser.parse_args()
+
     # These model parameters match the eight-point QUAFU amplitude estimation page.
     spot, volatility, rate, time = 2.0, 0.4, 0.05, 40 / 365
     strike, scale = 1.896, 0.125
@@ -48,6 +44,21 @@ def main():
     weights = density / density.sum()
     payoff = np.maximum(prices - strike, 0)
     payoff_max = payoff.max()
+    powers = (0, 1, 2)
+    if args.replay:
+        # Sum the published counts for each power. No circuit is submitted.
+        zeros, hits = (551, 566, 544), (473, 458, 480)
+        shots_returned = tuple(zero + hit for zero, hit in zip(zeros, hits))
+        probability = estimate_amplitude(powers, hits, shots_returned)
+        print(f"拟合概率 {probability:.5f}")
+        try:
+            decoded = decode_payoff(probability, scale, payoff_max)
+        except ValueError as exc:
+            print(exc)
+        else:
+            print(f"未折现到期收益的一阶估计 {decoded:.4f}")
+        return
+
     angles = 2 * (np.pi / 4 + scale * (payoff / payoff_max - 0.5))
 
     # The price register carries square-root probabilities; q[0] carries the payoff flag.
@@ -58,20 +69,20 @@ def main():
     oracle.z(0)
     amplify = grover_operator(oracle, state_preparation=preparation)
 
-    powers = (0, 1, 2)
     result = amplitude_estimation(
-        preparation, amplify, objective_qubit=0, powers=powers, seed=3, confidence_level=0.95,
+        preparation, amplify, objective_qubit=0, powers=powers, shots=1024, seed=3, confidence_level=0.95,
     )
-    print(f"Simulator hits {result.hits}, actual shots {result.shots}")
-    print_payoff("Simulator", result.amplitude, scale, payoff_max)
     intervals = [(round(lo, 5), round(hi, 5)) for lo, hi in result.confidence_intervals]
-    print(f"Approximate 95% likelihood-ratio intervals for the probability: {intervals}")
-    print(f"Exact undiscounted payoff under the discrete model: {weights @ payoff:.4f}")
-
-    # These aggregate flag counts are listed in the public Baihua experiment records.
-    # Replay reads the numbers only. The likelihood assumes ideal Grover probabilities.
-    probability = estimate_amplitude(powers, (473, 458, 480), (1024, 1024, 1024))
-    print_payoff("Baihua replay", probability, scale, payoff_max)
+    print(f"Grover 次数：{result.powers}")
+    print(f"命中：{result.hits}，实收：{result.shots}")
+    print(f"拟合概率：{result.amplitude:.5f}，近似 95% 区间：{intervals}")
+    try:
+        decoded = decode_payoff(result.amplitude, scale, payoff_max)
+    except ValueError as exc:
+        print(exc)
+    else:
+        print(f"未折现到期收益的一阶估计：{decoded:.4f}")
+    print(f"离散模型的精确到期收益期望：{weights @ payoff:.4f}")
 
 
 if __name__ == "__main__":
