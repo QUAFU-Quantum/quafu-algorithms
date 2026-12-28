@@ -18,12 +18,25 @@ REPO = "https://github.com/QUAFU-Quantum/quafu-algorithms/"
 def split_guide(name=GUIDE):
     text = (ROOT / name).read_text(encoding="utf-8")
     heading = "复现页面输出" if name == GUIDE else "Reproduce example output"
-    before, _, tail = text.partition(f"\n## {heading}\n")
-    reproduction, _, after = tail.partition("\n## ")
+    before, _, tail = text.partition(f"\n### {heading}\n")
+    # Stop at the next subsection or chapter so only reproduction may pin a version.
+    reproduction, _, after = tail.partition("\n##")
     return before + "\n" + after, reproduction
 
 
 class ReleaseDocsTests(TestCase):
+    def test_quick_start_outline(self):
+        for name in (GUIDE, GUIDE_EN):
+            with self.subTest(guide=name):
+                text = (ROOT / name).read_text(encoding="utf-8")
+                chapters = text.split("\n## ")[1:]
+                subsections = [re.findall(r"^### (.+)$", part, re.M) for part in chapters]
+                self.assertEqual([len(group) for group in subsections], [4, 0, 3, 0])
+                for step, title in enumerate(subsections[0], 1):
+                    self.assertTrue(title.startswith(f"{step}. "), title)
+                for title in subsections[2]:
+                    self.assertNotRegex(title, r"^\d+\.")
+
     def test_user_installs_are_unpinned(self):
         documents = {
             name: (ROOT / name).read_text(encoding="utf-8")

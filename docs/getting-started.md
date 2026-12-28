@@ -4,7 +4,9 @@
 
 本页用量子核方法验证 QUAFU 算法包是否安装成功。完成前四步即可在本地运行，无需 QUAFU 账号。如果还要[在真机上运行](#在-quafu-真机上运行)，安装时可直接选择带 QUAFU SDK 的版本。真机调用需要登录，会提交新任务。
 
-## 1. 准备 Python 环境
+## 快速开始
+
+### 1. 准备 Python 环境
 
 支持 Python 3.9 至 3.13。Python 3.9 使用 Qiskit 2.2 系列，直接导入时可能显示弃用提示。若要逐字复现页面输出，建议使用 Python 3.11.0 和[参考环境](#复现页面输出)中的依赖版本。
 
@@ -32,7 +34,7 @@ python -m venv .venv
 source .venv/bin/activate
 ```
 
-## 2. 安装算法包
+### 2. 安装算法包
 
 在已激活的虚拟环境中，从 [PyPI](https://pypi.org/project/quafu-algorithms/) 安装算法包。本地模拟只需执行以下命令。
 
@@ -48,7 +50,7 @@ python -m pip install quafu-algorithms
 python -m pip install .
 ```
 
-## 3. 验证导入
+### 3. 验证导入
 
 安装时的包名是 `quafu-algorithms`，Python 导入名是 `quafu_algorithms`。运行下面的命令检查是否能导入并查看已安装的版本。
 
@@ -58,7 +60,7 @@ python -c "from importlib.metadata import version; import quafu_algorithms; prin
 
 命令能打印出当前安装的版本号，就说明导入成功。如果编辑器中仍然无法导入，请检查它和终端是否使用同一个虚拟环境。运行 `python -m pip check` 可检查已安装的依赖是否兼容。
 
-## 4. 运行一个本地模拟示例
+### 4. 运行本地模拟示例
 
 下面用 `fidelity_kernel()` 计算一个样本与两个参考样本的量子核值。每个样本有两个特征。`backend="simulator"` 和 `shots=None` 表示在本地计算精确的态重叠概率，无需采样。
 
@@ -112,7 +114,9 @@ print(result.kernel_matrix)
 
 真机核值等于该线路的全零位串计数除以实收总次数。各算法支持的设备和执行方式见对应函数的源码说明。例如，[VQE](../src/quafu_algorithms/algorithms/vqe.py) 当前在 Baihua 上支持定参评估，须传 `max_rounds=0`。
 
-## 更新已有环境
+## 环境管理与常见问题
+
+### 更新已有环境
 
 首次安装可跳过本节。普通安装命令可能保留已装版本。需要更新时，按用途选择一条命令。
 
@@ -128,7 +132,7 @@ python -m pip install --upgrade quafu-algorithms
 python -m pip install --upgrade "quafu-algorithms[quafu]"
 ```
 
-## 安装时连不上 PyPI
+### 安装时连不上 PyPI
 
 如果日志先出现 `SSLError` 或证书校验错误，随后提示找不到匹配的版本，请先检查网络、代理和系统证书。可在已激活的虚拟环境里更新 pip，再重试原安装命令。
 
@@ -142,7 +146,7 @@ python -m pip install --upgrade pip
 python -m pip install --no-index --find-links . --upgrade pip
 ```
 
-## 复现页面输出
+### 复现页面输出
 
 参考环境为 **Windows x64、CPython 3.11.0**。复现本版示例时，请使用 [0.1.1 源码](https://github.com/QUAFU-Quantum/quafu-algorithms/archive/refs/tags/v0.1.1.zip)及随附的[依赖约束文件](../tests/constraints-page-examples.txt)。如果已有对应版本的源码，可直接在源码目录中操作。
 
@@ -156,6 +160,6 @@ python -m venv .venv-page
 
 当前检查脚本会核对 PyPI 说明、中英文 README、快速开始、各算法的复制代码和运行脚本，以及历史计数复算。Python 或数值依赖版本不同可能改变优化和采样结果。例如，两站降雨示例在参考环境中同雨 362 次、TVD 为 0.0084，在一组 Python 3.9 环境中同雨 363 次、TVD 为 0.0090。两者均采样 1,024 次，历史真机记录同雨 326 次。
 
-## 接下来
+## 算法接口索引
 
 打开[算法接口索引](algorithms.md)，按任务查找输入、返回值、云端限制和可复制示例。

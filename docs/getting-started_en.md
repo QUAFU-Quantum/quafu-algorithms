@@ -4,7 +4,9 @@
 
 Use the first four steps to install QUAFU Algorithms and run a quantum kernel example locally. You can do this without a QUAFU account. If you plan to use the cloud simulator or quantum hardware, choose the [installation with the QUAFU SDK](#run-on-quafu-hardware) in step 2. Running the hardware example requires signing in and submits a new job.
 
-## 1. Set up Python
+## Quick start
+
+### 1. Set up Python
 
 Use Python 3.9–3.13. Python 3.9 uses Qiskit 2.2 and may display a deprecation warning on import. For the closest match to the documented output, use Python 3.11.0 and the [reference environment](#reproduce-example-output).
 
@@ -32,7 +34,7 @@ On macOS or Linux, activate it in Bash or Zsh.
 source .venv/bin/activate
 ```
 
-## 2. Install QUAFU Algorithms
+### 2. Install QUAFU Algorithms
 
 For local simulation, install the package from [PyPI](https://pypi.org/project/quafu-algorithms/) in the active environment.
 
@@ -48,7 +50,7 @@ If you already have the source code, you can install it from the directory conta
 python -m pip install .
 ```
 
-## 3. Verify the installation
+### 3. Verify the import
 
 The package name for pip is `quafu-algorithms`. In Python, import it as `quafu_algorithms`. The following command imports the library and prints the installed version.
 
@@ -58,7 +60,7 @@ python -c "from importlib.metadata import version; import quafu_algorithms; prin
 
 If the command prints a version but your editor cannot import the package, check that the editor and terminal use the same Python environment. Run `python -m pip check` to check for missing or incompatible dependencies.
 
-## 4. Run a local simulation
+### 4. Run a local simulation
 
 Use `fidelity_kernel()` to compare one sample with two reference samples. Each sample has two features. With `backend="simulator"` and `shots=None`, the local simulator computes the exact squared overlap of the encoded states without sampling.
 
@@ -112,7 +114,9 @@ print(result.kernel_matrix)
 
 The measured kernel value is the count of the all-zero bit string divided by the total number of shots returned for that circuit. Supported devices and execution modes vary by algorithm. For example, [VQE](../src/quafu_algorithms/algorithms/vqe.py) supports fixed-parameter evaluation on Baihua with `max_rounds=0`.
 
-## Update an existing installation
+## Environment management and troubleshooting
+
+### Update an existing installation
 
 Skip this section for a fresh installation. A regular install may keep the version you already have. To update, choose the command that matches how you use the library.
 
@@ -128,7 +132,7 @@ For cloud simulation or hardware access, update the package with the SDK extra. 
 python -m pip install --upgrade "quafu-algorithms[quafu]"
 ```
 
-## Troubleshoot access to PyPI
+### Troubleshoot access to PyPI
 
 If pip reports an `SSLError` or a certificate verification error followed by a message that it cannot find a matching release, check your network, proxy and system certificates. You can update pip in the active environment and retry the original installation command.
 
@@ -142,7 +146,7 @@ If pip still cannot connect, use a computer with access to PyPI to [download a p
 python -m pip install --no-index --find-links . --upgrade pip
 ```
 
-## Reproduce example output
+### Reproduce example output
 
 The reference environment uses **Windows x64 and CPython 3.11.0**. Use the [0.1.1 source archive](https://github.com/QUAFU-Quantum/quafu-algorithms/archive/refs/tags/v0.1.1.zip) and its [dependency constraints](../tests/constraints-page-examples.txt). If you already have the corresponding source code, use that directory.
 
@@ -156,6 +160,6 @@ python -m venv .venv-page
 
 The script checks the PyPI example, both READMEs, the quick start, the algorithm examples and scripts, and calculations from recorded counts. Python and numerical library versions can affect optimization and sampling. In the QCBM rainfall example, the reference environment produced 362 samples with rain at both sites and a total variation distance (TVD) of 0.0084. One Python 3.9 environment produced 363 such samples and a TVD of 0.0090. Both simulations used 1,024 shots. The historical hardware run recorded 326 samples with rain at both sites.
 
-## Next steps
+## API reference
 
 Use the [API reference](algorithms_en.md) to find the inputs, return values, cloud execution limits and examples for your task.
