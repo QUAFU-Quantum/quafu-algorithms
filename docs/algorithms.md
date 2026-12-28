@@ -2,7 +2,7 @@
 
 [English](algorithms_en.md) · **简体中文**
 
-本页对应当前目录中的源码。按[安装与快速开始](getting-started.md)配置环境。下表的函数和模型都从 `quafu_algorithms` 导入。点击算法名可复制完整示例，点击函数名可查看签名和参数说明。
+本页对应当前目录中的源码。按[安装与快速开始](getting-started.md)配置环境。下表的函数和模型都从 `quafu_algorithms` 导入。点击算法名查看完整示例及预期输出，点击函数名查看对应的 Python 源码。
 
 ## 选择算法
 

@@ -6,7 +6,7 @@ This reference covers the source code in this repository. Follow [Installation a
 
 ## Choose an algorithm
 
-Select an algorithm name for a complete example or a function name for its signature and parameter descriptions. The example guides are in Chinese.
+Select an algorithm name to view a complete example and its expected output. Select a function name to view its Python source code. The example guides are in Chinese.
 
 | Task and example | Function and inputs | Results | Cloud measurements |
 | --- | --- | --- | --- |
