@@ -6,6 +6,8 @@
 [![Tests](https://github.com/QUAFU-Quantum/quafu-algorithms/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/QUAFU-Quantum/quafu-algorithms/actions/workflows/test.yml)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/QUAFU-Quantum/quafu-algorithms/blob/main/LICENSE)
 
+QUAFU 算法包是 **QuafuMind** 智能量子编程框架的算法库。
+
 QUAFU 算法包让你用 Python 在本地或 [QUAFU](https://quafu.com.cn) 平台上运行量子算法。算法包使用 Qiskit 构建和模拟线路。安装可选的 QUAFU SDK 后，还可以向云端模拟器或真机提交任务并读取结果。
 
 [安装与快速开始](docs/getting-started.md) · [算法接口索引](docs/algorithms.md)
