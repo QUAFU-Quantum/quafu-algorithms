@@ -6,6 +6,8 @@
 [![Tests](https://github.com/QUAFU-Quantum/quafu-algorithms/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/QUAFU-Quantum/quafu-algorithms/actions/workflows/test.yml)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/QUAFU-Quantum/quafu-algorithms/blob/main/LICENSE)
 
+QUAFU Algorithms is the algorithm library of **QuafuMind**, the quantum programming framework for QUAFU.
+
 QUAFU Algorithms is a Python library for running quantum algorithms locally and on [QUAFU](https://quafu.com.cn). It uses Qiskit to build and simulate circuits. The optional QUAFU SDK submits jobs to the cloud simulator or quantum hardware and retrieves the results.
 
 [Installation and quick start](docs/getting-started_en.md) · [API reference](docs/algorithms_en.md)
